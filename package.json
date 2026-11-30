@@ -25,6 +25,7 @@
     "migrate:load": "node --env-file-if-exists=.env --import tsx src/migration/scripts/load.ts",
     "migrate:verify": "node --env-file-if-exists=.env --import tsx src/migration/scripts/verify.ts",
     "check:no-migration-data": "node --import tsx src/migration/scripts/check-no-migration-data.ts",
+    "check:no-aws-identifiers": "node --import tsx scripts/ci/check-no-aws-identifiers.ts",
     "hooks:install": "git config core.hooksPath .githooks"
   },
   "dependencies": {

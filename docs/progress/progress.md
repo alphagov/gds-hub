@@ -2,19 +2,20 @@
 
 A short summary of each completed phase. The full handover for each phase (what was built, key files, decisions, blockers and follow-ups) is in its own file, `docs/progress/progress-phase<N>.md`.
 
-| Phase | Name                        | Date       | Status                     | Handover                                                                    |
-| ----- | --------------------------- | ---------- | -------------------------- | --------------------------------------------------------------------------- |
-| P0    | Foundations and tooling     | 2026-11-04 | Code complete              | [progress-phase0.md](progress-phase0.md)                                    |
-| P1    | GOV.UK shell and SSR        | 2026-11-09 | Code complete              | [progress-phase1.md](progress-phase1.md)                                    |
-| P2    | Schema, migrations and seed | 2026-11-10 | Code complete, not yet run | [progress-phase2.md](progress-phase2.md)                                    |
-| P3    | Repositories and audit      | 2026-11-11 | Code complete              | [progress-phase3.md](progress-phase3.md)                                    |
-| P4    | Read journeys               | 2026-11-11 | Code complete              | [progress-phase4.md](progress-phase4.md)                                    |
-| P5a   | Migration: inventory        | 2026-11-11 | Code complete              | [progress-phase5.md](progress-phase5.md)                                    |
-| P5b   | Migration: load and verify  | 2026-11-12 | Code complete              | [progress-phase5.md](progress-phase5.md#part-b-loader-redirects-and-verify) |
-| P6    | Content pages               | 2026-11-24 | Code complete              | [progress-phase6.md](progress-phase6.md)                                    |
-| P8    | Web editing (test mode)     | 2026-11-25 | Code complete, JWT to do   | [progress-phase8.md](progress-phase8.md)                                    |
-| P13a  | AWS first deploy (Part 1)   | 2026-11-26 | Code complete, not yet run | [progress-phase13a.md](progress-phase13a.md)                                |
-| P9    | Preview                     | 2026-11-27 | Code complete              | [progress-phase9.md](progress-phase9.md)                                    |
+| Phase | Name                        | Date       | Status                                   | Handover                                                                    |
+| ----- | --------------------------- | ---------- | ---------------------------------------- | --------------------------------------------------------------------------- |
+| P0    | Foundations and tooling     | 2026-11-04 | Code complete                            | [progress-phase0.md](progress-phase0.md)                                    |
+| P1    | GOV.UK shell and SSR        | 2026-11-09 | Code complete                            | [progress-phase1.md](progress-phase1.md)                                    |
+| P2    | Schema, migrations and seed | 2026-11-10 | Code complete, not yet run               | [progress-phase2.md](progress-phase2.md)                                    |
+| P3    | Repositories and audit      | 2026-11-11 | Code complete                            | [progress-phase3.md](progress-phase3.md)                                    |
+| P4    | Read journeys               | 2026-11-11 | Code complete                            | [progress-phase4.md](progress-phase4.md)                                    |
+| P5a   | Migration: inventory        | 2026-11-11 | Code complete                            | [progress-phase5.md](progress-phase5.md)                                    |
+| P5b   | Migration: load and verify  | 2026-11-12 | Code complete                            | [progress-phase5.md](progress-phase5.md#part-b-loader-redirects-and-verify) |
+| P6    | Content pages               | 2026-11-24 | Code complete                            | [progress-phase6.md](progress-phase6.md)                                    |
+| P8    | Web editing (test mode)     | 2026-11-25 | Code complete, JWT to do                 | [progress-phase8.md](progress-phase8.md)                                    |
+| P13a  | AWS first deploy (Part 1)   | 2026-11-26 | Code complete, not yet run               | [progress-phase13a.md](progress-phase13a.md)                                |
+| P9    | Preview                     | 2026-11-27 | Code complete                            | [progress-phase9.md](progress-phase9.md)                                    |
+| P14   | CI/CD pipeline              | 2026-11-30 | Terraform applied, workflows not yet run | [progress-phase14.md](progress-phase14.md)                                  |
 
 ## Phase 0: Foundations and tooling (2026-11-04)
 
@@ -145,3 +146,15 @@ The Phase 2 schema needs two inputs from the developer. They don't exist yet. Wh
 - CloudFront in front of the Express service (added 2026-11-27): the IP allow-list moved to a global web ACL, and the regional web ACL now only admits requests carrying CloudFront's secret origin header. Pages aren't cached; `/assets/*` is.
 - The manual first-deploy steps are in the phase file. The deploy workflow (Part 2) doesn't exist yet.
 - **Not run in the sandbox:** `docker build`, Terraform and AWS CLI steps. The developer runs them. See [progress-phase13a.md](progress-phase13a.md#needs-the-developer).
+
+## Phase 14: CI/CD pipeline (2026-11-30)
+
+- Pull requests from this repository run a read-only `terraform plan` in AWS (CodeBuild). A merge to main runs the full tests, then builds the image, migrates the schema, deploys and smoke tests the development environment, also in CodeBuild.
+- The workflows reach AWS only through official actions (`aws-actions/configure-aws-credentials` and `aws-actions/aws-codebuild-run-build`). Their only shell steps are the Terraform checks: `terraform fmt` and `validate` run in GitHub first, without secrets, on every pull request including Dependabot's. The workflows start the builds and report pass or fail, and hide the build's logs because the repository is public. No AWS keys are stored: they sign in with OIDC through the `development-plan` and `development` GitHub environments.
+- What the builds run is in `.codebuild/plan.yml` and `.codebuild/deploy.yml`, as plain commands. Terraform owns both images again, and the deploy applies the schema migration's image first, runs the migration, then gives the service its image.
+- IAM, the CodeBuild pipeline and the account bootstrap moved to a separate private infrastructure repository, with its own reviewed workflows. The development stack reads the runtime role ARNs from SSM Parameter Store. The existing roles and the data migration bucket were handed over with `import` and `removed` blocks, without being destroyed, and the cut-over is applied. The deploy role can't write IAM.
+- Editing is on in development in test mode, with the preview signing secret from Secrets Manager, so it can be tried before sign-in is delivered.
+- If the smoke test fails, the deploy puts the service back on its previous image and fails.
+- Rolling back is re-running an earlier Deploy run, which reuses that commit's image.
+- `test.yml` gained a Docker build job, and `npm run check:no-aws-identifiers` fails if a tracked file holds an AWS account ID in an ARN or an ECR registry address.
+- Terraform `fmt`, `validate` and `plan` pass on the host, and the hand-over is applied. The workflows run for the first time on this branch's pull request and merge. The first-run checks are in [progress-phase14.md](progress-phase14.md#steps-to-run-on-the-host).

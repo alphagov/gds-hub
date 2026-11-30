@@ -4,9 +4,10 @@
 # The database user and password come from the RDS-managed secret's JSON keys.
 # ECS reads them when a task starts, so they never appear in Terraform state.
 #
-# GitHub Actions owns the image: it registers new revisions of the schema
-# migration task definition and updates the service. Terraform only creates the
-# first ones, with a placeholder tag on the task definitions.
+# The deploy pipeline sets the images. It applies the schema migration's image
+# first, runs that task, then applies the service's image, so the schema is
+# always migrated before new code starts serving. The data migration task
+# definition keeps a placeholder: an administrator registers a revision by hand.
 
 locals {
   database_environment = {
@@ -17,18 +18,37 @@ locals {
     DATABASE_NAME = var.database_name
   }
 
-  app_environment = merge(local.database_environment, {
-    PORT             = tostring(var.container_port)
-    TRUST_PROXY_HOPS = tostring(var.trust_proxy_hops)
-  })
+  # Test mode lets anyone who can reach the service edit, without signing in.
+  # In production mode the app needs it asked for twice.
+  test_mode_editing_environment = {
+    EDIT_MODE                     = "test"
+    ALLOW_UNAUTHENTICATED_EDITING = "yes"
+  }
+
+  app_environment = merge(
+    local.database_environment,
+    {
+      PORT             = tostring(var.container_port)
+      TRUST_PROXY_HOPS = tostring(var.trust_proxy_hops)
+    },
+    var.test_mode_editing ? local.test_mode_editing_environment : {},
+  )
 
   database_secrets = {
     DATABASE_USER     = "${var.database_secret_arn}:username::"
     DATABASE_PASSWORD = "${var.database_secret_arn}:password::"
   }
 
-  # The tag doesn't need to exist: the workflow registers revisions with the digest.
-  placeholder_image = "${var.ecr_repository_url}:bootstrap"
+  # Only the service gets the preview secret. The one-off tasks never edit.
+  app_secrets = merge(
+    local.database_secrets,
+    var.test_mode_editing ? { PREVIEW_SIGNING_SECRET = var.preview_signing_secret_arn } : {},
+  )
+
+  # The tag doesn't need to exist. The data migration keeps it until a revision
+  # is registered by hand, and the schema migration until the first deploy.
+  placeholder_image      = "${var.ecr_repository_url}:bootstrap"
+  schema_migration_image = coalesce(var.schema_migration_image, local.placeholder_image)
 }
 
 resource "aws_ecs_cluster" "this" {
@@ -76,11 +96,11 @@ resource "aws_ecs_express_gateway_service" "this" {
     }
 
     dynamic "secret" {
-      for_each = nonsensitive(toset(keys(local.database_secrets)))
+      for_each = nonsensitive(toset(keys(local.app_secrets)))
 
       content {
         name       = secret.key
-        value_from = local.database_secrets[secret.key]
+        value_from = local.app_secrets[secret.key]
       }
     }
   }
@@ -98,17 +118,20 @@ resource "aws_ecs_express_gateway_service" "this" {
   }
 
   lifecycle {
-    # GitHub Actions deploys new images.
-    ignore_changes = [primary_container[0].image]
-
     precondition {
       condition     = var.app_image != ""
       error_message = "Set app_image to the image digest before setting create_service to true."
     }
+
+    precondition {
+      condition     = !var.test_mode_editing || var.preview_signing_secret_arn != null
+      error_message = "Test mode editing needs preview_signing_secret_arn."
+    }
   }
 }
 
-# Schema migration: run by the deploy workflow before the service is updated.
+# Schema migration: run by the deploy build (.codebuild/deploy.yml) before the
+# service is updated.
 # It uses the app's task role, which has no access to S3.
 
 resource "aws_ecs_task_definition" "schema_migration" {
@@ -128,7 +151,7 @@ resource "aws_ecs_task_definition" "schema_migration" {
   container_definitions = jsonencode([
     {
       name      = "schema-migration"
-      image     = local.placeholder_image
+      image     = local.schema_migration_image
       essential = true
       command   = ["node", "dist/db/scripts/migrate.js"]
 

@@ -25,7 +25,7 @@
 - **No page caching yet.** Each page carries a per-request CSP nonce, and caching it would reuse the nonce; `/edit/*`, preview and `/search` must never be cached. Caching read pages is Phase 12.
 - **IPv6 is off on the distribution,** because the allow-list is IPv4 only and IPv6 viewers would always be blocked.
 - **The origin secret comes from `hashicorp/random`,** so nobody types or stores it. It is in state only. Rotating it causes 403s for a few minutes while CloudFront rolls out; the no-downtime approach is in the backlog.
-- **No runbook file yet.** The manual steps are below. Part 2 adds `docs/deployment.md`, with the deploy workflow.
+- **No runbook file yet.** The manual steps are below. Phase 14 added the deploy pipeline but no runbook file: its setup and rollback steps are in [progress-phase14.md](progress-phase14.md).
 
 ## Blockers
 

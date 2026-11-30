@@ -70,3 +70,5 @@ To verify editors:
 3. Test it with tokens signed by keys generated during the test run.
 
 When `verified` is true the test mode warning is not shown, and the request's ID is added to the actor for the audit log.
+
+The development environment in AWS runs in test mode, so editing can be tried there. To switch it off, set `test_mode_editing = false` in `infrastructure/terraform/environments/development/main.tf`.

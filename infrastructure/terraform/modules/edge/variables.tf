@@ -16,7 +16,7 @@ variable "associate_with_service" {
 }
 
 variable "alb_arn" {
-  description = "ARN of the load balancer Express Mode created. Leave empty to look it up by its AmazonECSManaged tag."
+  description = "ARN of the load balancer Express Mode created. Leave empty to look it up by its AmazonECSManaged tag, which only works when the service is first created: set it once the load balancer exists."
   type        = string
   default     = ""
 }

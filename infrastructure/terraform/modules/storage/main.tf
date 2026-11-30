@@ -1,8 +1,6 @@
-# The places things are kept: the container image repository, the bucket the
-# data migration reads its inputs from and writes its reports to, and the log
-# groups.
-
-data "aws_caller_identity" "current" {}
+# The places things are kept: the container image repository and the log groups.
+# The data migration bucket is managed outside this repository, so the deploy
+# pipeline never touches it.
 
 # ECR
 
@@ -47,77 +45,6 @@ resource "aws_ecr_lifecycle_policy" "this" {
       },
     ]
   })
-}
-
-# Data migration bucket. Bucket names are global, so the account ID keeps the
-# name unique without writing one in the repo. The inputs/ and reports/ prefixes
-# need no resources: they exist once something is written under them.
-
-resource "aws_s3_bucket" "migration" {
-  bucket = "${var.name}-data-migration-${data.aws_caller_identity.current.account_id}"
-}
-
-resource "aws_s3_bucket_versioning" "migration" {
-  bucket = aws_s3_bucket.migration.id
-
-  versioning_configuration {
-    status = "Enabled"
-  }
-}
-
-resource "aws_s3_bucket_server_side_encryption_configuration" "migration" {
-  bucket = aws_s3_bucket.migration.id
-
-  rule {
-    apply_server_side_encryption_by_default {
-      sse_algorithm = "AES256"
-    }
-  }
-}
-
-resource "aws_s3_bucket_public_access_block" "migration" {
-  bucket = aws_s3_bucket.migration.id
-
-  block_public_acls       = true
-  block_public_policy     = true
-  ignore_public_acls      = true
-  restrict_public_buckets = true
-}
-
-resource "aws_s3_bucket_ownership_controls" "migration" {
-  bucket = aws_s3_bucket.migration.id
-
-  rule {
-    object_ownership = "BucketOwnerEnforced"
-  }
-}
-
-data "aws_iam_policy_document" "migration_bucket" {
-  statement {
-    sid       = "DenyInsecureTransport"
-    effect    = "Deny"
-    actions   = ["s3:*"]
-    resources = [aws_s3_bucket.migration.arn, "${aws_s3_bucket.migration.arn}/*"]
-
-    principals {
-      type        = "*"
-      identifiers = ["*"]
-    }
-
-    condition {
-      test     = "Bool"
-      variable = "aws:SecureTransport"
-      values   = ["false"]
-    }
-  }
-}
-
-resource "aws_s3_bucket_policy" "migration" {
-  bucket = aws_s3_bucket.migration.id
-  policy = data.aws_iam_policy_document.migration_bucket.json
-
-  # The public access block and the policy are applied one after the other.
-  depends_on = [aws_s3_bucket_public_access_block.migration]
 }
 
 # Log groups

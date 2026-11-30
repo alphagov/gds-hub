@@ -32,6 +32,6 @@ Make each pass over the whole diff and note every issue before fixing anything.
 
 1. Fix every issue. If a fix would change scope or design, ask the developer instead, and log the idea in `docs/backlog.md` if it's out of scope.
 2. Rerun `npm run lint && npm run typecheck && npm test && npm run test:e2e` and `npm run check:no-migration-data`. If the fixes changed code, update the handover file to match.
-3. Tell the developer what you found and fixed in a short list, then commit locally. Never push.
+3. Tell the developer what you found and fixed in a short list, then write the commit message. Never commit or push.
 
 Done when: every pass has covered the whole diff, every issue is fixed or raised with the developer, and the checks are green after the last fix.

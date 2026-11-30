@@ -7,7 +7,7 @@ Internal documentation tool for GDS. Server-rendered, database-backed, editable 
 This repo is PUBLIC, and CI/CD logs and artifacts are publicly downloadable. Avoid anything exploitable in code, config, docs and CI/CD at all costs.
 
 - Never commit or print AWS account IDs, ARNs, role names, bucket names, endpoints, subnet or security group IDs, hostnames, IP addresses, keys, tokens or credentials. Use placeholders in code, docs and examples.
-- Every Terraform output must set `sensitive = true`, as in infrastructure/terraform/bootstrap/outputs.tf. Read values locally with `terraform output -raw <name>`.
+- Every Terraform output must set `sensitive = true`, as in infrastructure/terraform/environments/development/outputs.tf. Read values locally with `terraform output -raw <name>`.
 - Pass such values to workflows through GitHub environment secrets or variables, never hard-coded. Never echo them in workflow steps; mask any derived value with `::add-mask::`.
 - Keep real `*.tfvars`, state files and plan output out of git. Commit only `*.tfvars.example` with placeholder values.
 - Treat CI workflow changes as security-sensitive: least-privilege `permissions`, no secrets exposed to pull requests from forks, and pin third-party actions.
@@ -35,7 +35,7 @@ docker compose up -d db
 - /edit/*, preview and /search responses are Cache-Control: no-store. Never include the Lambda@Edge JWT in the cache key for read pages.
 - Never store passwords, tokens or credentials in the database.
 - Secrets come from env vars (Secrets Manager in AWS). Never commit secrets.
-- Migrations must be backward compatible (expand then contract).
+- Two-step schema changes: a migration must work with the code that is still running, because old and new versions overlap during a deploy. To drop or rename a column, release code that stops using it first, then remove it in a later migration.
 
 ## Identity (MVP)
 
@@ -61,7 +61,7 @@ docker compose up -d db
 - Run lint, typecheck, test and test:e2e yourself, and fix failures before handing over. Before test:e2e on an empty database, run db:migrate and db:seed. Don't hand checks back to the developer unless one can't run in the sandbox; if so, say which and why in the phase's progress file.
 - The database is the developer's local one. Ask the developer before running db:reset.
 - Never run npm install, npx package downloads or add dependencies; the npm registry is blocked during the session. If one is missing, stop and list it in the phase's docs/progress/progress-phase<N>.md.
-- Never run docker pull or git push. Commit locally only; the developer pushes and opens pull requests.
+- Never run docker pull, git commit or git push. Write the commit message; the developer commits, pushes and opens pull requests.
 
 ## Working agreement
 
@@ -75,8 +75,8 @@ docker compose up -d db
   2. phase-handover: write docs/progress/progress-phase<N>.md and the summary in docs/progress/progress.md
   3. security-scan: against docs/secure-ai-development-practices.md. Tell the developer about findings in the conversation only; never write them to a file
   4. pre-commit-review: review the change as an automated PR reviewer and fix what it finds
-  5. commit locally
-- Any other commit also goes through security-scan and pre-commit-review first.
+  5. write a commit message, but do not commit locally
+- Any other change also goes through security-scan and pre-commit-review before its commit message is written.
 
 ## Language
 

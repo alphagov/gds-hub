@@ -10,18 +10,6 @@ output "ecr_repository_arn" {
   sensitive   = true
 }
 
-output "migration_bucket_name" {
-  description = "Name of the data migration bucket."
-  value       = aws_s3_bucket.migration.id
-  sensitive   = true
-}
-
-output "migration_bucket_arn" {
-  description = "ARN of the data migration bucket."
-  value       = aws_s3_bucket.migration.arn
-  sensitive   = true
-}
-
 output "app_log_group_name" {
   description = "Name of the app's log group."
   value       = aws_cloudwatch_log_group.app.name

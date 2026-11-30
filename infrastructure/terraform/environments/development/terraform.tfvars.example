@@ -5,11 +5,22 @@
 # range, not a real network.
 allowed_cidrs = ["192.0.2.0/24"]
 
-# The bootstrap stack's github_oidc_provider_arn output (123456789012 is AWS's
-# example account ID).
-github_oidc_provider_arn = "arn:aws:iam::123456789012:oidc-provider/token.actions.githubusercontent.com"
-
 # Apply in two steps. Leave false for the first apply. After the first image is
-# pushed and the schema migrated, set both of these and apply again.
+# pushed, set both of these and apply again with
+# -var "schema_migration_image=<the same image>", then run the schema migration.
 create_service = false
 # app_image      = "<ecr repository url>@sha256:<digest>"
+
+# Once the service exists, set this from: terraform output -raw load_balancer_arn
+# Without it, every deploy would plan to replace the web ACL's association with
+# the load balancer, which the configuration refuses.
+# alb_arn = "<load balancer arn>"
+
+# Once the pipeline deploys, it sets both images on every deploy. Then remove
+# app_image from this file, so an apply by hand that doesn't pass the images
+# fails instead of putting the service back on an old one. Pass the images
+# running now:
+#
+#   terraform apply \
+#     -var "app_image=$(terraform output -raw service_image)" \
+#     -var "schema_migration_image=$(terraform output -raw schema_migration_image)"

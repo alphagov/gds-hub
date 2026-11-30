@@ -1,0 +1,68 @@
+name: Deploy
+
+# Every push to main runs the full test workflow, then deploys the environments
+# in the matrix below (only development for now). The build, migration and
+# deploy run in AWS (CodeBuild), and this workflow only starts them and reports
+# whether they passed. Their logs stay in AWS, because this repository is public.
+# What they run is in .codebuild/deploy.yml.
+#
+# To roll back, re-run an earlier run of this workflow (Actions, Deploy, pick the
+# run, Re-run all jobs). It deploys the commit that run was for and reuses that
+# commit's image. It also applies that commit's Terraform, so to undo an
+# infrastructure change, roll forward instead. Only people with write access can
+# re-run workflows. GitHub allows re-runs for 30 days, and ECR keeps only the
+# newest images (images_to_keep), so an older image is rebuilt from its commit
+# rather than reused. For anything older, revert the change and merge instead.
+#
+# Each environment in the matrix has a GitHub environment of the same name, for
+# example development. It holds the role, region and project as secrets, and
+# allows deployments from main only.
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  test:
+    name: Test
+    uses: ./.github/workflows/test.yml
+    permissions:
+      contents: read
+
+  deploy:
+    name: Deploy
+    needs: test
+    strategy:
+      matrix:
+        environment: [development]
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 75
+    environment: ${{ matrix.environment }}
+    # One deploy runs at a time and is never cancelled half way. GitHub keeps
+    # only the newest waiting deploy: a newer one replaces an older one that
+    # hasn't started.
+    concurrency:
+      group: deploy-${{ matrix.environment }}
+      cancel-in-progress: false
+    permissions:
+      id-token: write
+    steps:
+      # The action masks the account ID, which would otherwise show in AWS errors.
+      - uses: aws-actions/configure-aws-credentials@45666896f5d8e0f10ae255413f3a4cdd03bdc8f5 # v6.3.1
+        with:
+          role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
+          aws-region: ${{ secrets.AWS_REGION }}
+          mask-aws-account-id: true
+
+      # Builds the commit this workflow ran for. The build's output isn't
+      # streamed here, because this repository's logs are public.
+      - uses: aws-actions/aws-codebuild-run-build@7e46c3fa1c1f217e26a73712796b1f78938b534b # v1.0.19
+        with:
+          project-name: ${{ secrets.CODEBUILD_PROJECT }}
+          env-vars-for-codebuild: ENVIRONMENT
+          hide-cloudwatch-logs: true
+        env:
+          ENVIRONMENT: ${{ matrix.environment }}
