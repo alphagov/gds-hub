@@ -122,6 +122,7 @@ export interface EditEntity {
   readonly titleField: "name" | "title";
   /** Copy the slug into the `key` column when a record is added (records addressed by both). */
   readonly keyFromSlug?: boolean;
+  readonly publishedAtField?: string;
   readonly fields: readonly EditField[];
   /** Rules that depend on several fields, run once each field is valid on its own. */
   readonly check?: (values: EditValues) => readonly { field: string; message: string }[];
@@ -173,6 +174,7 @@ export const EDIT_ENTITIES = {
     description: "Policies, guidance, service guides and other written pages.",
     repository: "pages",
     titleField: "title",
+    publishedAtField: "publishedAt",
     // Readers can only open some types of page, so any other type stays a draft.
     check: (values) =>
       values.status === "published" && !READER_PAGE_TYPE_VALUES.includes(String(values.pageType))
