@@ -33,6 +33,7 @@ Add an entry to `EDIT_ENTITIES` in `src/editing/entities.ts`:
 1. Add the key to `EditEntityKey`, and the repository's name to `EditRepositoryName` if it is new.
 2. Give the entry `singular`, `plural`, `description`, `repository`, `titleField` and `fields`. Each field has a `kind`, the column's `name`, a `label` and a `schema` (reuse the one in `src/validation/catalogue.ts`).
 3. Set `keyFromSlug: true` if the table also has a `key` column that should match the slug.
+4. Set `publishedAtField` to the column's name (for example `"publishedAt"`) if the record has a `status` field and a column for when it was first published. The edit service sets it the first time the status becomes `published` and never changes it after.
 
 The forms, routes, templates, service and index page read this entry, so no other code changes. The repository must exist in `src/repositories/index.ts` and be listed in `EditRepositories`. Add the new kind to the edit pages in `test/e2e/accessibility.spec.ts`.
 

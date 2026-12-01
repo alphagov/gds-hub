@@ -107,18 +107,20 @@ function valueOf(field: EditField, row: Row): EditValue {
 }
 
 /**
- * A page that is published has the time it first was. Editors don't type it:
- * it is set when the status becomes "published" and left alone after.
+ * A record with a `publishedAtField` has the time it was first published.
+ * Editors don't type it: it is set when the status becomes "published" and
+ * left alone after.
  */
 function withPublishedAt(
-  key: EditEntityKey,
+  entity: EditEntity,
   values: EditValues,
-  alreadyPublishedAt: unknown,
+  current: Row | undefined,
 ): Readonly<Record<string, EditValue | Date>> {
-  if (key !== "pages" || values.status !== "published" || alreadyPublishedAt instanceof Date) {
+  const field = entity.publishedAtField;
+  if (field === undefined || values.status !== "published" || current?.[field] instanceof Date) {
     return values;
   }
-  return { ...values, publishedAt: new Date() };
+  return { ...values, [field]: new Date() };
 }
 
 export function createEditService(repositories: EditRepositories): EditService {
@@ -165,14 +167,21 @@ export function createEditService(repositories: EditRepositories): EditService {
     },
 
     create: async (key, values, actor) => {
-      const created = await repositoryFor(key).create(withPublishedAt(key, values, null), actor);
-      return summary(EDIT_ENTITIES[key], created);
+      const entity: EditEntity = EDIT_ENTITIES[key];
+      const created = await repositoryFor(key).create(
+        withPublishedAt(entity, values, undefined),
+        actor,
+      );
+      return summary(entity, created);
     },
 
     update: async (key, id, values, actor, expectedUpdatedAt) => {
+      const entity: EditEntity = EDIT_ENTITIES[key];
       const repository = repositoryFor(key);
-      const current = key === "pages" ? await repository.getById(id) : undefined;
-      const changes = withPublishedAt(key, values, current?.publishedAt);
+      // Only records that track publishing need reading first.
+      const current =
+        entity.publishedAtField === undefined ? undefined : await repository.getById(id);
+      const changes = withPublishedAt(entity, values, current);
       const { record } = await repository.update(id, changes, actor, { expectedUpdatedAt });
       return summary(EDIT_ENTITIES[key], record);
     },
