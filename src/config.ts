@@ -34,11 +34,18 @@ export type LogLevel = (typeof LOG_LEVELS)[number];
 
 /**
  * Whether people can edit in the browser. "test" switches on editing without
- * checking who is signed in, for releases before sign-in is delivered.
+ * checking who is signed in, for releases before sign-in is delivered, and
+ * needs the secret that signs previews.
  */
-export type EditMode = (typeof EDIT_MODES)[number];
+type EditingConfig =
+  | { readonly editMode: "off"; readonly previewSigningSecret?: undefined }
+  | {
+      readonly editMode: "test";
+      /** Signs previews so they can be saved unchanged. */
+      readonly previewSigningSecret: string;
+    };
 
-export interface Config {
+export type Config = EditingConfig & {
   readonly nodeEnv: "development" | "test" | "production";
   readonly port: number;
   readonly logLevel: LogLevel;
@@ -46,10 +53,7 @@ export interface Config {
   /** How many proxies sit between the internet and the app. 0 means none, so no forwarded header is trusted. */
   readonly trustProxyHops: number;
   readonly databaseUrl: string;
-  readonly editMode: EditMode;
-  /** Signs previews so they can be saved unchanged. Required when editing is on. */
-  readonly previewSigningSecret?: string;
-}
+};
 
 export class ConfigError extends Error {
   constructor(readonly issues: readonly string[]) {
@@ -92,8 +96,12 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   }
 
   const databaseUrl = resolveDatabaseUrl(data);
-  if (data.EDIT_MODE === "test" && data.PREVIEW_SIGNING_SECRET === undefined) {
-    throw new ConfigError(["PREVIEW_SIGNING_SECRET: needed when EDIT_MODE is test"]);
+  let editing: EditingConfig = { editMode: "off" };
+  if (data.EDIT_MODE === "test") {
+    if (data.PREVIEW_SIGNING_SECRET === undefined) {
+      throw new ConfigError(["PREVIEW_SIGNING_SECRET: needed when EDIT_MODE is test"]);
+    }
+    editing = { editMode: "test", previewSigningSecret: data.PREVIEW_SIGNING_SECRET };
   }
   return Object.freeze({
     nodeEnv: data.NODE_ENV,
@@ -102,10 +110,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     version: data.APP_VERSION,
     trustProxyHops: data.TRUST_PROXY_HOPS,
     databaseUrl,
-    editMode: data.EDIT_MODE,
-    ...(data.PREVIEW_SIGNING_SECRET === undefined
-      ? {}
-      : { previewSigningSecret: data.PREVIEW_SIGNING_SECRET }),
+    ...editing,
   });
 }
 

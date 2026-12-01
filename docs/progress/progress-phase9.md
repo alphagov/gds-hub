@@ -8,17 +8,17 @@ Branch: `DX-323/phase9-preview` (from `main`).
 
 ## Done when (from `docs/build-plan.md`)
 
-| Item                                 | Result                                                              |
-| ------------------------------------ | ------------------------------------------------------------------- |
-| Preview never writes to the database | Met. Tests count rows and audit entries before and after a preview. |
-| A tampered payload is rejected       | Met. Unit, integration and Playwright tests cover it.               |
+| Item                                 | Result                                                                                                                   |
+| ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------ |
+| Preview never writes to the database | Met. Integration tests compare every table before and after a preview. Playwright checks the reader's page is unchanged. |
+| A tampered payload is rejected       | Met. Unit and integration tests cover it, including a signed payload whose values were changed.                          |
 
 ## What was built
 
 - **A Preview button on every edit form,** next to Save. It posts the typed values to `/edit/:entity/preview` (or `/edit/:entity/:id/preview` for an existing record). The form checks run first, so a form with mistakes shows the error summary and keeps what was typed.
 - **The preview is the real page.** It is built from the same details as the reader's page (a vendor, tool, instance, service or content page), with the typed values in place of the saved ones and everything else as saved. A page whose type has no reader section yet is shown in the nearest section, with a note that readers can't see it.
 - **A banner on the preview** (`page.preview` in `PageViewModel`, drawn by `views/layouts/base.njk`) says nothing is saved and offers two buttons: save and publish, or continue editing. Both send back a signed payload in a hidden field. A preview page also carries `noindex, nofollow`, in a meta tag and an `X-Robots-Tag` header.
-- **Save and publish** (`/publish`) checks the payload, parses the values again with the same form checks, then saves through the normal edit service, so the audit entry is written in the same transaction as before. **Continue editing** (`/continue`) shows the form again with what was typed.
+- **Save and publish** (`/save`) checks the payload, parses the values again with the same form checks, then saves through the normal edit service, so the audit entry is written in the same transaction as before. **Continue editing** (`/continue`) shows the form again with what was typed.
 - **A payload that can't be used** (missing, changed, expired, or made for another actor or record) shows a problem page (`views/edit/problem.njk`) with a 400, and nothing is read from it.
 - **A choice that has gone is a form error, not a 500.** If a vendor, tool or owning team chosen in the form was deleted after it opened, or a changed tool would leave an instance with a contract for another tool (which saving refuses too), the form is shown again with a 400 and what was typed.
 - **The save button says "Save draft"** for a page whose status is draft, because saving it doesn't publish it.
@@ -31,7 +31,7 @@ Branch: `DX-323/phase9-preview` (from `main`).
 - `src/editing/preview-signing.ts`: the signing helper (`createPreviewSigner`, `PreviewSigner`)
 - `src/services/editing/preview-service.ts`: builds the details a preview shows
 - `src/presenters/preview.ts`: the preview page, its banner and the problem page
-- `src/routes/edit.ts`: the `preview`, `publish` and `continue` routes, and the save helpers shared with the normal save
+- `src/routes/edit.ts`: the `preview`, `save` and `continue` routes, and the save helpers shared with the normal save
 - `views/layouts/base.njk`, `views/edit/form.njk`, `views/edit/problem.njk`
 - `src/view-models.ts` (`PreviewViewModel`, `EditProblemViewModel`), `src/config.ts`, `src/app.ts`, `src/server.ts`, `docker-compose.yml`
 - Tests: `test/unit/editing/preview-signing.test.ts`, `test/unit/editing/preview-routes.test.ts`, `test/unit/editing/preview-service.test.ts`, `test/unit/editing/edit-routes.test.ts`, `test/unit/config.test.ts`, `test/integration/preview.test.ts`, `test/e2e/preview.spec.ts`
@@ -46,6 +46,18 @@ Branch: `DX-323/phase9-preview` (from `main`).
 - **The payload is signed, not encrypted.** It holds only what the editor already typed. Don't put anything secret in an edit form.
 - **The secret comes from the environment.** `PREVIEW_SIGNING_SECRET` is never written to a file. Playwright makes a new one for each run.
 - **The edit warning changed to warning text,** so the preview's notification banner is the only banner on a preview page.
+- **The Playwright tests don't connect to the database.** They check what an editor sees, such as the reader's page after a preview. Counting rows is left to the integration tests.
+- **The preview's save route is `/save`, not `/publish`,** because saving a draft page doesn't publish it.
+
+## Beyond the plan
+
+These weren't asked for in the build plan. Each is small and kept:
+
+- The edit warning is GOV.UK warning text instead of a notification banner.
+- The save button says "Save draft" for a draft page.
+- A choice that has gone is shown as a form error instead of a 500.
+- The app won't start with `EDIT_MODE=test` and no `PREVIEW_SIGNING_SECRET`, so `db:migrate` and `db:seed` need it too (see Follow-ups).
+- The create and update save steps are shared by the normal save and the save from a preview.
 
 ## Steps to run on the host
 

@@ -20,6 +20,7 @@ import { pagesRouter } from "./routes/pages.js";
 import { testOnlyRouter } from "./routes/test-only.js";
 import type { CatalogueService } from "./services/catalogue/catalogue-service.js";
 import type { EditService } from "./services/editing/edit-service.js";
+import { createPreviewService } from "./services/editing/preview-service.js";
 import type { ContentService } from "./services/content/content-service.js";
 import type { RedirectService } from "./services/redirects/redirect-service.js";
 
@@ -85,10 +86,13 @@ export function createApp({
   app.use(pagesRouter(renderer, catalogue));
   if (editing !== undefined) {
     app.use(
-      editRouter(renderer, editing.identity, editing.service, editing.previewSigner, {
-        catalogue,
-        content,
-      }),
+      editRouter(
+        renderer,
+        editing.identity,
+        editing.service,
+        editing.previewSigner,
+        createPreviewService(catalogue, content, editing.service),
+      ),
     );
   }
   if (config.nodeEnv === "test") {

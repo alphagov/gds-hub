@@ -34,11 +34,14 @@ export const editPaths = {
   add: (key: EditEntityKey) => `${EDIT_PATH}/${key}/new`,
   record: (key: EditEntityKey, id: number) => `${EDIT_PATH}/${key}/${String(id)}`,
   delete: (key: EditEntityKey, id: number) => `${EDIT_PATH}/${key}/${String(id)}/delete`,
+  /** The form for a record, or for adding one when there is no `id`. */
+  form: (key: EditEntityKey, id?: number) =>
+    id === undefined ? editPaths.add(key) : editPaths.record(key, id),
   /** What a preview's buttons post to. `id` is left out for a record not yet added. */
   preview: (key: EditEntityKey, id?: number) => stepPath(key, "preview", id),
-  publish: (key: EditEntityKey, id?: number) => stepPath(key, "publish", id),
+  save: (key: EditEntityKey, id?: number) => stepPath(key, "save", id),
   /** Back to the form from a preview. */
-  resume: (key: EditEntityKey, id?: number) => stepPath(key, "continue", id),
+  continue: (key: EditEntityKey, id?: number) => stepPath(key, "continue", id),
 };
 
 function stepPath(key: EditEntityKey, step: string, id?: number): string {
@@ -252,8 +255,7 @@ export function presentEditForm({
       fieldViewModel(field, initial(field), choices[field.name] ?? [], errorFor.get(field.name)),
     ),
     cancel: { text: "Cancel", href: editPaths.list(key) },
-    previewAction:
-      record === undefined ? editPaths.preview(key) : editPaths.preview(key, record.id),
+    previewAction: editPaths.preview(key, record?.id),
     latest:
       stale && record !== undefined
         ? { text: "Open the latest version", href: editPaths.record(key, record.id) }

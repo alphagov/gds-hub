@@ -46,9 +46,9 @@ export function presentPreviewBanner(
     // A draft stays hidden from readers when it is saved, so it isn't "published".
     save: {
       text: page.draft ? "Save draft" : "Save and publish",
-      action: editPaths.publish(key, id),
+      action: editPaths.save(key, id),
     },
-    edit: { text: "Continue editing", action: editPaths.resume(key, id) },
+    edit: { text: "Continue editing", action: editPaths.continue(key, id) },
   };
 }
 
@@ -98,7 +98,7 @@ export function presentPreviewProblem(
     ],
     back: {
       text: "Go back to the form",
-      href: id === undefined ? editPaths.add(key) : editPaths.record(key, id),
+      href: editPaths.form(key, id),
     },
   };
 }

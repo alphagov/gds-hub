@@ -1,8 +1,8 @@
 import type { EditEntityKey, EditValues } from "../../editing/entities.js";
-import type { NavigationGroups } from "../../presenters/contents.js";
 import type { RepositorySubject } from "../../repositories/errors.js";
 import { RepositoryError } from "../../repositories/errors.js";
 import type {
+  CapabilityRecord,
   InstanceDetail,
   InstanceRecord,
   PageDetail,
@@ -16,12 +16,16 @@ import type {
 } from "../../repositories/index.js";
 import { READER_PAGE_TYPES } from "../../validation/catalogue.js";
 import type { CatalogueService } from "../catalogue/catalogue-service.js";
+import type { CapabilityGroup } from "../catalogue/ordering.js";
 import type { ContentSection, ContentService } from "../content/content-service.js";
 import type { EditService } from "./edit-service.js";
 
 // What a preview shows: the record as the editor typed it, in place of the
 // saved one, with everything else on the page as it is saved. Nothing here
 // writes: it only reads, through the same services as the read pages.
+
+/** The capability groups every page's contents is built from. */
+type NavigationGroups = readonly CapabilityGroup<CapabilityRecord>[];
 
 /** The page a preview shows, as the same details the read page is built from. */
 export type PreviewData =
@@ -57,8 +61,6 @@ export interface PreviewService {
   build(key: EditEntityKey, id: number | undefined, values: EditValues): Promise<PreviewData>;
 }
 
-const NOW = (): Date => new Date();
-
 const ENTITY_TYPE: Readonly<Record<EditEntityKey, RepositorySubject>> = {
   pages: "page",
   tools: "tool",
@@ -67,39 +69,38 @@ const ENTITY_TYPE: Readonly<Record<EditEntityKey, RepositorySubject>> = {
   services: "product_team_service",
 };
 
+/** The fields every blank record starts with. */
+function blankRecord(): { id: number; slug: string; createdAt: Date; updatedAt: Date } {
+  const now = new Date();
+  return { id: 0, slug: "", createdAt: now, updatedAt: now };
+}
+
 function blankVendor(): VendorRecord {
   return {
-    id: 0,
-    slug: "",
+    ...blankRecord(),
     name: "",
     description: null,
     url: null,
     supportContact: null,
     dataProtectionContact: null,
-    createdAt: NOW(),
-    updatedAt: NOW(),
   };
 }
 
 function blankTool(): ToolRecord {
   return {
-    id: 0,
+    ...blankRecord(),
     key: "",
-    slug: "",
     name: "",
     description: null,
     engineeringOrBusinessTool: "engineering",
     vendorId: null,
-    createdAt: NOW(),
-    updatedAt: NOW(),
   };
 }
 
 function blankInstance(): InstanceRecord {
   return {
-    id: 0,
+    ...blankRecord(),
     key: "",
-    slug: "",
     name: "",
     toolId: 0,
     contractId: null,
@@ -120,16 +121,13 @@ function blankInstance(): InstanceRecord {
     targetOwnershipLevelId: null,
     extraAttributes: {},
     lastReviewedAt: null,
-    createdAt: NOW(),
-    updatedAt: NOW(),
   };
 }
 
 function blankTeam(): ProductTeamServiceRecord {
   return {
-    id: 0,
+    ...blankRecord(),
     key: "",
-    slug: "",
     name: "",
     purpose: null,
     url: null,
@@ -140,15 +138,12 @@ function blankTeam(): ProductTeamServiceRecord {
     escalationContact: null,
     lastReviewedAt: null,
     weight: null,
-    createdAt: NOW(),
-    updatedAt: NOW(),
   };
 }
 
 function blankPage(): PageRecord {
   return {
-    id: 0,
-    slug: "",
+    ...blankRecord(),
     title: "",
     pageType: "general",
     summary: null,
@@ -159,8 +154,6 @@ function blankPage(): PageRecord {
     status: "draft",
     lastReviewedAt: null,
     publishedAt: null,
-    createdAt: NOW(),
-    updatedAt: NOW(),
   };
 }
 
@@ -203,9 +196,9 @@ export function createPreviewService(
     key: EditEntityKey,
     id: number | undefined,
     values: EditValues,
-  ): Promise<{ slug: string; saved: boolean }> {
+  ): Promise<{ slug: string; exists: boolean }> {
     if (id === undefined) {
-      return { slug: typeof values.slug === "string" ? values.slug : "", saved: false };
+      return { slug: typeof values.slug === "string" ? values.slug : "", exists: false };
     }
     const stored = await editing.find(key, id);
     const slug = stored?.values.slug;
@@ -213,7 +206,7 @@ export function createPreviewService(
       // Same outcome as a missing record anywhere else in editing.
       throw new RepositoryError("not_found", ENTITY_TYPE[key], { operation: "read" });
     }
-    return { slug, saved: true };
+    return { slug, exists: true };
   }
 
   /** A vendor, as the tool page links to it, for a vendor chosen in the form. */
@@ -245,25 +238,25 @@ export function createPreviewService(
 
   return {
     build: async (key, id, values) => {
-      const [{ slug, saved }, groups] = await Promise.all([
+      const [{ slug, exists }, groups] = await Promise.all([
         slugOf(key, id, values),
         catalogue.capabilityGroups(),
       ]);
-      const typed: EditValues = { ...values, slug };
+      const typedValues: EditValues = { ...values, slug };
 
       switch (key) {
         case "vendors": {
-          const base = saved ? await catalogue.vendor(slug) : undefined;
-          const vendor = withValues(base?.vendor ?? blankVendor(), typed);
-          return { kind: key, groups, detail: { vendor, tools: base?.tools ?? [] } };
+          const saved = exists ? await catalogue.vendor(slug) : undefined;
+          const vendor = withValues(saved?.vendor ?? blankVendor(), typedValues);
+          return { kind: key, groups, detail: { vendor, tools: saved?.tools ?? [] } };
         }
 
         case "tools": {
-          const base = saved ? await catalogue.tool(slug) : undefined;
-          const tool = withValues(base?.tool ?? blankTool(), { ...typed, key: slug });
+          const saved = exists ? await catalogue.tool(slug) : undefined;
+          const tool = withValues(saved?.tool ?? blankTool(), { ...typedValues, key: slug });
           const vendor =
-            tool.vendorId !== null && tool.vendorId === base?.vendor?.id
-              ? base.vendor
+            tool.vendorId !== null && tool.vendorId === saved?.vendor?.id
+              ? saved.vendor
               : await vendorChosen(tool.vendorId);
           return {
             kind: key,
@@ -271,24 +264,27 @@ export function createPreviewService(
             detail: {
               tool,
               vendor,
-              suppliers: base?.suppliers ?? [],
-              contracts: base?.contracts ?? [],
-              capabilities: base?.capabilities ?? [],
-              instances: base?.instances ?? [],
-              productTeamServices: base?.productTeamServices ?? [],
+              suppliers: saved?.suppliers ?? [],
+              contracts: saved?.contracts ?? [],
+              capabilities: saved?.capabilities ?? [],
+              instances: saved?.instances ?? [],
+              productTeamServices: saved?.productTeamServices ?? [],
             },
           };
         }
 
         case "instances": {
-          const base = saved ? await catalogue.instance(slug) : undefined;
-          const instance = withValues(base?.instance ?? blankInstance(), { ...typed, key: slug });
+          const saved = exists ? await catalogue.instance(slug) : undefined;
+          const instance = withValues(saved?.instance ?? blankInstance(), {
+            ...typedValues,
+            key: slug,
+          });
           const tool =
-            base?.tool.id === instance.toolId ? base.tool : await toolChosen(instance.toolId);
+            saved?.tool.id === instance.toolId ? saved.tool : await toolChosen(instance.toolId);
           if (tool === undefined) throw missingChoice("tool");
           // The contract can't be changed in the form, and the database only
           // accepts one for the instance's own tool, so a save would be refused.
-          if (base !== undefined && base.contract !== null && base.tool.id !== instance.toolId) {
+          if (saved !== undefined && saved.contract !== null && saved.tool.id !== instance.toolId) {
             throw missingChoice("contract");
           }
           return {
@@ -297,38 +293,38 @@ export function createPreviewService(
             detail: {
               instance,
               tool,
-              contract: base?.contract ?? null,
-              ownershipLevel: base?.ownershipLevel ?? null,
-              targetOwnershipLevel: base?.targetOwnershipLevel ?? null,
-              productTeamServices: base?.productTeamServices ?? [],
-              capabilities: base?.capabilities ?? [],
+              contract: saved?.contract ?? null,
+              ownershipLevel: saved?.ownershipLevel ?? null,
+              targetOwnershipLevel: saved?.targetOwnershipLevel ?? null,
+              productTeamServices: saved?.productTeamServices ?? [],
+              capabilities: saved?.capabilities ?? [],
             },
           };
         }
 
         case "services": {
-          const base = saved ? await catalogue.productTeamService(slug) : undefined;
-          const productTeamService = withValues(base?.productTeamService ?? blankTeam(), {
-            ...typed,
+          const saved = exists ? await catalogue.productTeamService(slug) : undefined;
+          const productTeamService = withValues(saved?.productTeamService ?? blankTeam(), {
+            ...typedValues,
             key: slug,
           });
           const guides =
-            base === undefined ? [] : await content.serviceGuides(base.productTeamService.id);
+            saved === undefined ? [] : await content.serviceGuides(saved.productTeamService.id);
           return {
             kind: key,
             groups,
             guides,
             detail: {
               productTeamService,
-              businessUnits: base?.businessUnits ?? [],
-              instances: base?.instances ?? [],
-              capabilities: base?.capabilities ?? [],
+              businessUnits: saved?.businessUnits ?? [],
+              instances: saved?.instances ?? [],
+              capabilities: saved?.capabilities ?? [],
             },
           };
         }
 
         case "pages": {
-          const page = withValues(blankPage(), typed);
+          const page = withValues(blankPage(), typedValues);
           const section = sectionOf(page.pageType);
           const owner = await ownerChosen(page.productTeamServiceId);
           return {

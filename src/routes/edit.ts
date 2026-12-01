@@ -3,7 +3,7 @@ import { refuseCrossSiteWrites } from "../editing/cross-site.js";
 import { requireEditor, type EditorIdentityProvider } from "../editing/editor-identity.js";
 import { EDIT_ENTITIES, editEntityFrom, type EditEntityKey } from "../editing/entities.js";
 import { parseForm, type FormError, type ParsedForm } from "../editing/form.js";
-import type { PreviewPayload, PreviewSigner } from "../editing/preview-signing.js";
+import type { PreviewSigner } from "../editing/preview-signing.js";
 import { HttpError } from "../lib/http-error.js";
 import type { Renderer } from "../lib/render.js";
 import {
@@ -22,10 +22,8 @@ import {
 } from "../presenters/edit.js";
 import { RepositoryError } from "../repositories/errors.js";
 import type { Actor } from "../services/audit/actor.js";
-import type { CatalogueService } from "../services/catalogue/catalogue-service.js";
-import type { ContentService } from "../services/content/content-service.js";
 import type { EditService } from "../services/editing/edit-service.js";
-import { createPreviewService } from "../services/editing/preview-service.js";
+import type { PreviewService } from "../services/editing/preview-service.js";
 
 // The editing pages. They are only mounted when editing is switched on, and
 // every response is Cache-Control: no-store.
@@ -74,16 +72,43 @@ function formBody(req: Request): unknown {
   return req.body;
 }
 
+/** When an editor's form was loaded: as the form sent it, and as a date to check for newer changes. */
+interface LoadTime {
+  readonly date: Date;
+  readonly text: string;
+}
+
+/**
+ * What a form is for: a record not yet added, or a saved record and when its
+ * form was loaded, which saveUpdate needs for its check against newer changes.
+ */
+type Change = { readonly id?: undefined } | { readonly id: number; readonly loaded: LoadTime };
+
+function loadTimeFrom(text: unknown): LoadTime | undefined {
+  if (typeof text !== "string" || !FORM_TIMESTAMP.test(text)) return undefined;
+  const date = new Date(text);
+  return Number.isNaN(date.getTime()) ? undefined : { date, text };
+}
+
 /** When the editor's form was loaded, as the form says. A form without it is refused. */
-function loadedAt(body: unknown): { date: Date; text: string } {
-  const text =
-    typeof body === "object" && body !== null && "updatedAt" in body ? body.updatedAt : undefined;
-  if (typeof text !== "string" || !FORM_TIMESTAMP.test(text)) {
+function loadedAt(body: unknown): LoadTime {
+  const loaded = loadTimeFrom(
+    typeof body === "object" && body !== null && "updatedAt" in body ? body.updatedAt : undefined,
+  );
+  if (loaded === undefined) {
     throw new BadRequestError("the form does not say when the record was loaded");
   }
-  const date = new Date(text);
-  if (Number.isNaN(date.getTime())) throw new BadRequestError("the form's time is not valid");
-  return { date, text };
+  return loaded;
+}
+
+/** Checks a form's values as an addition or as changes to a saved record. */
+function parseChange(key: EditEntityKey, change: Change, values: unknown): ParsedForm {
+  return parseForm(EDIT_ENTITIES[key], values, change.id === undefined ? "create" : "update");
+}
+
+/** What a form shown again needs to stay a form for the same saved record. */
+function savedRecordOf(change: Change): { readonly id?: number; readonly updatedAt?: string } {
+  return change.id === undefined ? {} : { id: change.id, updatedAt: change.loaded.text };
 }
 
 /** Who is editing, as requireEditor found. Every edit route runs after it. */
@@ -105,10 +130,9 @@ export function editRouter(
   identity: EditorIdentityProvider,
   service: EditService,
   signer: PreviewSigner,
-  reading: { readonly catalogue: CatalogueService; readonly content: ContentService },
+  previews: PreviewService,
 ): Router {
   const router = Router();
-  const previews = createPreviewService(reading.catalogue, reading.content, service);
 
   /**
    * Runs an async handler, passing any failure to the error handler. A
@@ -198,7 +222,7 @@ export function editRouter(
     key: EditEntityKey,
     id: number,
     parsed: Extract<ParsedForm, { ok: true }>,
-    loaded: { readonly date: Date; readonly text: string },
+    loaded: LoadTime,
   ): Promise<void> {
     try {
       await service.update(key, id, parsed.values, actorOf(res), loaded.date);
@@ -222,17 +246,29 @@ export function editRouter(
     }
   }
 
+  /** Saves checked values, or shows the form again with what is wrong. */
+  async function save(
+    res: Response,
+    key: EditEntityKey,
+    change: Change,
+    parsed: ParsedForm,
+  ): Promise<void> {
+    if (!parsed.ok) await showForm(res, key, 400, { ...parsed, ...savedRecordOf(change) });
+    else if (change.id === undefined) await saveCreate(res, key, parsed);
+    else await saveUpdate(res, key, change.id, parsed, change.loaded);
+  }
+
   /**
-   * The payload of a preview, if this app made it for this editor and this
-   * record and it is still fresh. If not, the problem page is shown (400) and
-   * nothing is taken from the payload.
+   * What a preview's payload carries, if this app made it for this editor and
+   * this record and it is still fresh. If not, the problem page is shown (400)
+   * and nothing is taken from the payload.
    */
   async function openPreview(
     req: Request,
     res: Response,
     key: EditEntityKey,
     id: number | undefined,
-  ): Promise<PreviewPayload | undefined> {
+  ): Promise<{ change: Change; values: Readonly<Record<string, string>> } | undefined> {
     const body = formBody(req);
     const token =
       typeof body === "object" && body !== null && "preview" in body ? body.preview : undefined;
@@ -244,126 +280,89 @@ export function editRouter(
             actor: actorOf(res).email,
           })
         : undefined;
-    // A saved record's payload also has to say when its form was loaded.
-    const hasLoadTime =
-      id === undefined ||
-      (result?.ok === true &&
-        result.payload.loadedAt !== undefined &&
-        FORM_TIMESTAMP.test(result.payload.loadedAt));
-    if (result?.ok !== true || !hasLoadTime) {
-      await renderer.render(res, "edit/problem.njk", presentPreviewProblem(key, id), 400);
-      return undefined;
+    if (result?.ok === true) {
+      const { values } = result.payload;
+      if (id === undefined) return { change: {}, values };
+      // A saved record's payload also has to say when its form was loaded.
+      const loaded = loadTimeFrom(result.payload.loadedAt);
+      if (loaded !== undefined) return { change: { id, loaded }, values };
     }
-    return result.payload;
+    await renderer.render(res, "edit/problem.njk", presentPreviewProblem(key, id), 400);
+    return undefined;
   }
 
   // A preview, and the two things an editor can do with it. They come before
   // the routes that take an id, so "preview" is never read as one.
   for (const withId of [false, true]) {
-    const base = withId ? "/edit/:entity/:id" : "/edit/:entity";
+    const path = withId ? "/edit/:entity/:id" : "/edit/:entity";
     const idOf = (req: Request): number | undefined => (withId ? idFrom(req) : undefined);
 
     router.post(
-      `${base}/preview`,
+      `${path}/preview`,
       form,
       route(async (req, res) => {
         res.set("X-Robots-Tag", "noindex, nofollow");
         const key = entityFrom(req);
         const id = idOf(req);
         const body = formBody(req);
-        const loaded = id === undefined ? undefined : loadedAt(body);
-        const parsed = parseForm(EDIT_ENTITIES[key], body, id === undefined ? "create" : "update");
+        const change: Change = id === undefined ? {} : { id, loaded: loadedAt(body) };
+        const parsed = parseChange(key, change, body);
         if (!parsed.ok) {
-          await showForm(res, key, 400, {
-            ...parsed,
-            ...(id === undefined ? {} : { id }),
-            ...(loaded === undefined ? {} : { updatedAt: loaded.text }),
-          });
+          await showForm(res, key, 400, { ...parsed, ...savedRecordOf(change) });
           return;
         }
-        let data: Awaited<ReturnType<typeof previews.build>>;
+        let data: Awaited<ReturnType<PreviewService["build"]>>;
         try {
-          data = await previews.build(key, id, parsed.values);
+          data = await previews.build(key, change.id, parsed.values);
         } catch (error) {
           // A choice that is gone, such as a vendor deleted since the form opened.
           if (repositoryProblem(error, ["invalid_reference"]) === undefined) throw error;
           await showForm(res, key, 400, {
             problems: [WRITE_PROBLEMS.invalid_reference ?? ""],
             submitted: parsed.submitted,
-            ...(id === undefined ? {} : { id }),
-            ...(loaded === undefined ? {} : { updatedAt: loaded.text }),
+            ...savedRecordOf(change),
           });
           return;
         }
         const token = signer.sign({
           entity: key,
-          ...(id === undefined || loaded === undefined ? {} : { id, loadedAt: loaded.text }),
+          ...(change.id === undefined ? {} : { id: change.id, loadedAt: change.loaded.text }),
           actor: actorOf(res).email,
           values: parsed.submitted,
         });
-        const shown = presentPreview(
+        const previewPage = presentPreview(
           data,
-          presentPreviewBanner(key, id, token, {
+          presentPreviewBanner(key, change.id, token, {
             notShownToReaders: data.kind === "pages" && data.notShownToReaders,
             draft: data.kind === "pages" && data.detail.page.status === "draft",
           }),
         );
-        switch (shown.template) {
-          case "pages/vendor.njk":
-            await renderer.render(res, shown.template, shown.page);
-            break;
-          case "pages/tool.njk":
-            await renderer.render(res, shown.template, shown.page);
-            break;
-          case "pages/instance.njk":
-            await renderer.render(res, shown.template, shown.page);
-            break;
-          case "pages/product-team-service.njk":
-            await renderer.render(res, shown.template, shown.page);
-            break;
-          case "pages/content-page.njk":
-            await renderer.render(res, shown.template, shown.page);
-            break;
-        }
+        await renderer.render(res, previewPage.template, previewPage.page);
       }),
     );
 
     router.post(
-      `${base}/publish`,
+      `${path}/save`,
       form,
       route(async (req, res) => {
         const key = entityFrom(req);
-        const id = idOf(req);
-        const payload = await openPreview(req, res, key, id);
-        if (payload === undefined) return;
+        const opened = await openPreview(req, res, key, idOf(req));
+        if (opened === undefined) return;
         // The values are checked again: the signature shows who made the payload, not that it is valid.
-        const parsed = parseForm(
-          EDIT_ENTITIES[key],
-          payload.values,
-          id === undefined ? "create" : "update",
-        );
-        if (id === undefined) {
-          if (parsed.ok) await saveCreate(res, key, parsed);
-          else await showForm(res, key, 400, parsed);
-          return;
-        }
-        const text = payload.loadedAt ?? "";
-        if (parsed.ok) await saveUpdate(res, key, id, parsed, { date: new Date(text), text });
-        else await showForm(res, key, 400, { ...parsed, id, updatedAt: text });
+        await save(res, key, opened.change, parseChange(key, opened.change, opened.values));
       }),
     );
 
     router.post(
-      `${base}/continue`,
+      `${path}/continue`,
       form,
       route(async (req, res) => {
         const key = entityFrom(req);
-        const id = idOf(req);
-        const payload = await openPreview(req, res, key, id);
-        if (payload === undefined) return;
+        const opened = await openPreview(req, res, key, idOf(req));
+        if (opened === undefined) return;
         await showForm(res, key, 200, {
-          ...(id === undefined ? {} : { id, updatedAt: payload.loadedAt ?? "" }),
-          submitted: payload.values,
+          ...savedRecordOf(opened.change),
+          submitted: opened.values,
         });
       }),
     );
@@ -400,12 +399,7 @@ export function editRouter(
     form,
     route(async (req, res) => {
       const key = entityFrom(req);
-      const parsed = parseForm(EDIT_ENTITIES[key], formBody(req), "create");
-      if (!parsed.ok) {
-        await showForm(res, key, 400, parsed);
-        return;
-      }
-      await saveCreate(res, key, parsed);
+      await save(res, key, {}, parseChange(key, {}, formBody(req)));
     }),
   );
 
@@ -431,13 +425,8 @@ export function editRouter(
       const key = entityFrom(req);
       const id = idFrom(req);
       const body = formBody(req);
-      const loaded = loadedAt(body);
-      const parsed = parseForm(EDIT_ENTITIES[key], body, "update");
-      if (!parsed.ok) {
-        await showForm(res, key, 400, { ...parsed, id, updatedAt: loaded.text });
-        return;
-      }
-      await saveUpdate(res, key, id, parsed, loaded);
+      const change: Change = { id, loaded: loadedAt(body) };
+      await save(res, key, change, parseChange(key, change, body));
     }),
   );
 

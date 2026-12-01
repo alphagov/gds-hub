@@ -187,9 +187,9 @@ describe("previewing a change", () => {
     const draft = await previewOf("/edit/pages/5/preview", { ...PAGE_VALUES, status: "draft" });
     const published = await previewOf("/edit/pages/5/preview", PAGE_VALUES);
 
-    expect(formWithButton(draft.html, "Save draft").action).toBe("/edit/pages/5/publish");
+    expect(formWithButton(draft.html, "Save draft").action).toBe("/edit/pages/5/save");
     expect(cheerio.load(draft.html)("button").text()).not.toContain(SAVE);
-    expect(formWithButton(published.html, SAVE).action).toBe("/edit/pages/5/publish");
+    expect(formWithButton(published.html, SAVE).action).toBe("/edit/pages/5/save");
   });
 
   it("shows the form again with what was typed when a chosen record has been deleted", async () => {
@@ -351,9 +351,9 @@ describe("saving from a preview", () => {
     const { html } = await previewOf("/edit/vendors/3/preview", VENDOR_VALUES);
     const { preview } = formWithButton(html, SAVE);
 
-    const otherRecord = await post("/edit/vendors/4/publish", { preview });
-    const otherKind = await post("/edit/pages/5/publish", { preview });
-    const asNew = await post("/edit/vendors/publish", { preview });
+    const otherRecord = await post("/edit/vendors/4/save", { preview });
+    const otherKind = await post("/edit/pages/5/save", { preview });
+    const asNew = await post("/edit/vendors/save", { preview });
 
     expect([otherRecord.status, otherKind.status, asNew.status]).toEqual([400, 400, 400]);
     expect(service.writes).toEqual([]);
@@ -372,7 +372,7 @@ describe("saving from a preview", () => {
       values: { slug: "compass-co", name: "Old Co", description: "", url: "" },
     });
 
-    const response = await post("/edit/vendors/3/publish", { preview: old });
+    const response = await post("/edit/vendors/3/save", { preview: old });
 
     expect(response.status).toBe(400);
     expect(service.writes).toEqual([]);
@@ -388,7 +388,7 @@ describe("saving from a preview", () => {
       values: { slug: "compass-co", name: "", description: "", url: "javascript:alert(1)" },
     });
 
-    const response = await post("/edit/vendors/3/publish", { preview: signed });
+    const response = await post("/edit/vendors/3/save", { preview: signed });
 
     expect(response.status).toBeGreaterThanOrEqual(400);
     expect(response.status).toBeLessThan(500);

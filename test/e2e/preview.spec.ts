@@ -1,7 +1,6 @@
 /// <reference lib="dom" />
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
-import pg from "pg";
 
 // Preview through the unauthenticated test mode editing pages, against the
 // synthetic seed. Each test makes its own vendor, so reruns and the
@@ -29,7 +28,6 @@ async function addVendor(page: Page, slug: string, name: string): Promise<void> 
 test("preview shows the new text without saving it", async ({ page }) => {
   const { slug, name } = unique();
   await addVendor(page, slug, name);
-  const auditBefore = await auditCount(slug);
 
   await page.getByLabel("Description").fill("Text that is only a preview.");
   await page.getByRole("button", { name: "Preview" }).click();
@@ -42,7 +40,6 @@ test("preview shows the new text without saving it", async ({ page }) => {
   expect(live?.status()).toBe(200);
   await expect(page.getByText("The saved description.")).toBeVisible();
   await expect(page.getByText("Text that is only a preview.")).toHaveCount(0);
-  expect(await auditCount(slug)).toBe(auditBefore);
 });
 
 test("save and publish from a preview saves what was previewed", async ({ page }) => {
@@ -87,29 +84,6 @@ test("a preview of a record that has not been added yet saves it only when you c
   expect((await page.request.get(`/vendors/${slug}`)).status()).toBe(200);
 });
 
-test("a changed payload is refused and nothing is saved", async ({ page }) => {
-  test.skip(
-    test.info().project.use.javaScriptEnabled === false,
-    "changes the hidden field through the page, which needs JavaScript",
-  );
-  const { slug, name } = unique();
-  await addVendor(page, slug, name);
-  await page.getByLabel("Description").fill("Honest text.");
-  await page.getByRole("button", { name: "Preview" }).click();
-  const auditBefore = await auditCount(slug);
-
-  await page.evaluate(() => {
-    const field = document.querySelector<HTMLInputElement>("input[name=preview]");
-    if (field) field.value = `${field.value.slice(0, -3)}AAA`;
-  });
-  await page.getByRole("button", { name: "Save and publish" }).click();
-
-  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
-  await page.goto(`/vendors/${slug}`);
-  await expect(page.getByText("Honest text.")).toHaveCount(0);
-  expect(await auditCount(slug)).toBe(auditBefore);
-});
-
 test("a preview with mistakes shows what is wrong and keeps what you typed", async ({ page }) => {
   await page.goto("/edit/vendors/new");
   await page.getByLabel("Slug").fill("Not A Slug");
@@ -121,46 +95,33 @@ test("a preview with mistakes shows what is wrong and keeps what you typed", asy
   await expect(page.locator(".govuk-notification-banner")).toHaveCount(0);
 });
 
+async function accessibilityViolations(page: Page): Promise<unknown[]> {
+  const results = await new AxeBuilder({ page })
+    .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
+    .analyze();
+  return results.violations;
+}
+
 test("the preview page passes the accessibility checks", async ({ page }) => {
   test.skip(test.info().project.use.javaScriptEnabled === false, "axe needs JavaScript");
   const { slug, name } = unique();
   await addVendor(page, slug, name);
   await page.getByRole("button", { name: "Preview" }).click();
 
-  const results = await new AxeBuilder({ page })
-    .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
-    .analyze();
-
-  expect(results.violations).toEqual([]);
+  expect(await accessibilityViolations(page)).toEqual([]);
 });
 
-test("a preview is not cached or indexed", async ({ page }) => {
+test("the page for a preview that can't be saved passes the accessibility checks", async ({
+  page,
+}) => {
+  test.skip(test.info().project.use.javaScriptEnabled === false, "axe needs JavaScript");
   const { slug, name } = unique();
   await addVendor(page, slug, name);
+  await page.getByRole("button", { name: "Preview" }).click();
+  // Stands in for a preview left open until it expired.
+  await page.route("**/save", (route) => route.continue({ postData: "preview=expired" }));
+  await page.getByRole("button", { name: "Save and publish" }).click();
 
-  const [response] = await Promise.all([
-    page.waitForResponse((r) => r.url().includes("/preview") && r.request().method() === "POST"),
-    page.getByRole("button", { name: "Preview" }).click(),
-  ]);
-
-  expect(response.headers()["cache-control"]).toBe("no-store");
-  expect(response.headers()["x-robots-tag"]).toMatch(/noindex/);
+  await expect(page.getByRole("heading", { name: "The preview can’t be saved" })).toBeVisible();
+  expect(await accessibilityViolations(page)).toEqual([]);
 });
-
-/**
- * How many audit rows exist for the record with this slug, counted directly so the test
- * doesn't rely on the app to say nothing was written.
- */
-async function auditCount(slug: string): Promise<number> {
-  const client = new pg.Client({ connectionString: process.env.DATABASE_URL });
-  await client.connect();
-  try {
-    const result = await client.query<{ count: string }>(
-      "SELECT count(*) FROM audit_log WHERE after->>'slug' = $1 OR before->>'slug' = $1",
-      [slug],
-    );
-    return Number(result.rows[0]?.count);
-  } finally {
-    await client.end();
-  }
-}

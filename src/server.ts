@@ -60,8 +60,7 @@ const editing =
     ? {
         identity: createTestModeIdentity(),
         service: createEditService(database.repositories),
-        // loadConfig makes sure the secret is there whenever editing is on.
-        previewSigner: createPreviewSigner({ secret: config.previewSigningSecret ?? "" }),
+        previewSigner: createPreviewSigner({ secret: config.previewSigningSecret }),
       }
     : undefined;
 if (editing !== undefined) {

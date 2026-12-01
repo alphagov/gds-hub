@@ -18,13 +18,30 @@ Editors add, change and delete records at `/edit`. This page explains how that i
 
 With Docker Compose, the app container only receives the variables named in `docker-compose.yml`. `EDIT_MODE` and `ALLOW_UNAUTHENTICATED_EDITING` are passed through from your shell or `.env`, and are blank (editing off) if you set neither. The image runs with `NODE_ENV=production`, so both are needed. The steps are in the README under "Try editing in the browser".
 
+This does not meet the Identity rule in `CLAUDE.md`, which says every `/edit/*` route must verify the Lambda@Edge JWT. It is a deliberate exception so editing can be released before sign-in is delivered. The JWT checks are still to do (see the Phase 8 handover).
+
 ## Preview
 
-Each edit form posts to `/edit/:entity/preview` (or `/edit/:entity/:id/preview`). The preview service (`src/services/editing/preview-service.ts`) builds the same details the reader's page uses, with the typed values in place of the saved ones, and only reads. The page carries `page.preview` in its view model and `noindex, nofollow`. Save and publish (`/publish`) and continue editing (`/continue`) send back a payload signed by `src/editing/preview-signing.ts`.
+Each edit form posts to `/edit/:entity/preview` (or `/edit/:entity/:id/preview`). The preview service (`src/services/editing/preview-service.ts`) builds the same details the reader's page uses, with the typed values in place of the saved ones, and only reads. The page carries `page.preview` in its view model and `noindex, nofollow`. Save and publish (`/save`) and continue editing (`/continue`) send back a payload signed by `src/editing/preview-signing.ts`.
 
 The payload holds the typed text, the kind of record, its id, the actor and the time it was made. It is signed, not encrypted, and is refused if it was changed, is older than 30 minutes, or was made for another actor or record. In test mode every editor is the same actor, so a payload isn’t tied to one person until a provider that verifies editors replaces test mode. Values are parsed again with the normal form checks on save. The signing key is `PREVIEW_SIGNING_SECRET` (at least 32 characters), needed when `EDIT_MODE=test`; any provider that replaces test mode needs it too.
 
-This does not meet the Identity rule in `CLAUDE.md`, which says every `/edit/*` route must verify the Lambda@Edge JWT. It is a deliberate exception so editing can be released before sign-in is delivered. The JWT checks are still to do (see the Phase 8 handover).
+## Drafts
+
+Only pages have drafts. A page's `status` field is `draft` or `published`, and readers only see published pages (`src/repositories/content-read-repository.ts`). Tools, instances, vendors and services have no status: saving one makes it live straight away.
+
+A draft is not a separate copy. Each page is one row, and its status is part of that row, so:
+
+- a new page saved as a draft is saved but hidden from readers
+- a draft saved as published goes live, and `publishedAt` is set the first time
+- a published page saved as a draft is taken off the Hub straight away, and its address shows "Page not found" until it is published again. `publishedAt` stays as it was
+- each save replaces the page's text. There is one draft at most, and no draft versions to go back to. The audit log keeps the values before each save, but they can't be restored from the editing pages
+
+Only policies, guidance and service guides can be published for now. Other types of page can only be saved as drafts.
+
+To see a change to a published page without taking it off the Hub, use Preview, which saves nothing. The preview's save button says "Save draft" when the typed status is draft, and "Save and publish" otherwise.
+
+Keeping a page live while a draft of it is worked on, or keeping more than one draft, needs a separate draft or revision record. That is later work ("Draft approval" in `docs/build-plan.md`).
 
 ## Add a kind of record
 

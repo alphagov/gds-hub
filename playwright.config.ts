@@ -17,9 +17,7 @@ function databaseUrl(): string {
   return "postgres://gdshub:gdshub@localhost:5432/gdshub";
 }
 
-// The tests that count rows connect to the same database directly, so they
-// need the same address in their environment, not just the server's.
-process.env.DATABASE_URL = databaseUrl();
+const DATABASE_URL = databaseUrl();
 
 const baseURL = `http://localhost:${PORT}`;
 
@@ -71,7 +69,7 @@ export default defineConfig({
         PORT: String(PORT),
         LOG_LEVEL: "warn",
         APP_VERSION: "e2e",
-        DATABASE_URL: databaseUrl(),
+        DATABASE_URL,
         // The editing tests need unauthenticated test mode switched on.
         EDIT_MODE: "test",
         // A new secret each run, so none is ever written down.
@@ -89,7 +87,7 @@ export default defineConfig({
         PORT: String(MIGRATED_PORT),
         LOG_LEVEL: "warn",
         APP_VERSION: "e2e",
-        DATABASE_URL: databaseUrl(),
+        DATABASE_URL,
       },
     },
   ],

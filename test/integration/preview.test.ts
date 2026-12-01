@@ -43,6 +43,11 @@ async function snapshot(): Promise<Record<string, string>> {
   return result;
 }
 
+/** The signed payload in a preview page's hidden field. */
+function tokenFrom(html: string): string {
+  return /name="preview"[^>]*value="([^"]+)"/.exec(html)?.[1] ?? "";
+}
+
 async function post(path: string, body: Record<string, string>): Promise<Response> {
   return fetch(`${running?.baseUrl ?? ""}${path}`, {
     method: "POST",
@@ -113,12 +118,20 @@ describe("previewing", () => {
     expect(await snapshot()).toEqual(before);
   });
 
-  it("changes no table when the payload is tampered with", async () => {
+  it("refuses a signed payload whose values were changed, and changes no table", async () => {
+    const preview = await post(`/edit/vendors/${vendorId}/preview`, await previewValues());
+    const [body = "", signature = ""] = tokenFrom(await preview.text()).split(".");
+    const payload = JSON.parse(Buffer.from(body, "base64url").toString("utf8")) as {
+      values: Record<string, string>;
+    };
+    payload.values.name = "Changed after signing";
+    const changed = `${Buffer.from(JSON.stringify(payload)).toString("base64url")}.${signature}`;
     const before = await snapshot();
 
-    const response = await post(`/edit/vendors/${vendorId}/publish`, { preview: "forged.payload" });
+    const response = await post(`/edit/vendors/${vendorId}/save`, { preview: changed });
 
     expect(response.status).toBe(400);
+    expect(await response.text()).toContain("The preview can’t be saved");
     expect(await snapshot()).toEqual(before);
   });
 });
@@ -126,11 +139,10 @@ describe("previewing", () => {
 describe("saving from a preview", () => {
   it("writes the previewed values and one audit entry for the unverified test mode actor", async () => {
     const preview = await post(`/edit/vendors/${vendorId}/preview`, await previewValues());
-    const html = await preview.text();
-    const token = /name="preview"[^>]*value="([^"]+)"/.exec(html)?.[1] ?? "";
+    const token = tokenFrom(await preview.text());
     const before = await snapshot();
 
-    const saved = await post(`/edit/vendors/${vendorId}/publish`, { preview: token });
+    const saved = await post(`/edit/vendors/${vendorId}/save`, { preview: token });
 
     expect(saved.status).toBe(303);
     const after = await snapshot();
@@ -151,7 +163,7 @@ describe("saving from a preview", () => {
       ...(await previewValues()),
       name: "Stale Co",
     });
-    const token = /name="preview"[^>]*value="([^"]+)"/.exec(await stale.text())?.[1] ?? "";
+    const token = tokenFrom(await stale.text());
     // Someone else saves a change after the editor opened the form.
     await repos.vendors.update(
       vendorId,
@@ -160,7 +172,7 @@ describe("saving from a preview", () => {
     );
     const before = await snapshot();
 
-    const response = await post(`/edit/vendors/${vendorId}/publish`, { preview: token });
+    const response = await post(`/edit/vendors/${vendorId}/save`, { preview: token });
 
     expect(response.status).toBe(409);
     expect(await snapshot()).toEqual(before);
