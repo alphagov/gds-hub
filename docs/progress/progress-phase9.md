@@ -58,6 +58,7 @@ These weren't asked for in the build plan. Each is small and kept:
 - A choice that has gone is shown as a form error instead of a 500.
 - The app won't start with `EDIT_MODE=test` and no `PREVIEW_SIGNING_SECRET`, so `db:migrate` and `db:seed` need it too (see Follow-ups).
 - The create and update save steps are shared by the normal save and the save from a preview.
+- Saving a record without changing anything writes nothing and says "You have not made any changes". The page's script says so without sending the form; without JavaScript the server does. Save stays enabled, as GOV.UK guidance prefers to a disabled button.
 
 ## Steps to run on the host
 

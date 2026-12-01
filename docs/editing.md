@@ -10,6 +10,7 @@ Editors add, change and delete records at `/edit`. This page explains how that i
 - `src/editing/form.ts` reads the form, using the shared Zod schemas in `src/validation/catalogue.ts`, and gives either the values to save or a list of problems. Error messages never repeat what was typed.
 - `src/services/editing/edit-service.ts` reads and writes through the repositories, so every write creates its audit entry in the same transaction.
 - The form sends back when the record was loaded (`updatedAt`). If the record has changed since, the save is refused with a 409 and nothing is written (`RepositoryError("stale")`).
+- Saving a record without changing anything writes nothing and says "You have not made any changes." With JavaScript, `public/javascripts/application.js` shows this without sending the form, when the form still shows the record as saved. Without JavaScript, or when the form is shown again with typed values, the server compares the values with the saved record (`sameAsSaved` in `src/editing/form.ts`) and gives the same message with a 400.
 - A slug can be set when a record is added and can't be changed, because it forms the record's address.
 
 ## Test mode

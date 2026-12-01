@@ -50,6 +50,9 @@ function stepPath(key: EditEntityKey, step: string, id?: number): string {
     : `${EDIT_PATH}/${key}/${String(id)}/${step}`;
 }
 
+/** Shown when an editor saves a form without changing anything. Nothing is written. */
+export const NO_CHANGES = "You have not made any changes.";
+
 /** What a change did, as the `saved` query parameter says after a redirect. */
 export const SAVED_RESULTS = ["created", "updated", "deleted"] as const;
 export type SavedResult = (typeof SAVED_RESULTS)[number];
@@ -256,6 +259,8 @@ export function presentEditForm({
     ),
     cancel: { text: "Cancel", href: editPaths.list(key) },
     previewAction: editPaths.preview(key, record?.id),
+    // A form shown again holds what was typed, so only the server can tell if it changed.
+    noChanges: record !== undefined && submitted === undefined ? NO_CHANGES : null,
     latest:
       stale && record !== undefined
         ? { text: "Open the latest version", href: editPaths.record(key, record.id) }

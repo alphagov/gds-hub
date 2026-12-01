@@ -2,7 +2,7 @@ import express, { Router, type Request, type RequestHandler, type Response } fro
 import { refuseCrossSiteWrites } from "../editing/cross-site.js";
 import { requireEditor, type EditorIdentityProvider } from "../editing/editor-identity.js";
 import { EDIT_ENTITIES, editEntityFrom, type EditEntityKey } from "../editing/entities.js";
-import { parseForm, type FormError, type ParsedForm } from "../editing/form.js";
+import { parseForm, sameAsSaved, type FormError, type ParsedForm } from "../editing/form.js";
 import type { PreviewSigner } from "../editing/preview-signing.js";
 import { HttpError } from "../lib/http-error.js";
 import type { Renderer } from "../lib/render.js";
@@ -14,6 +14,7 @@ import {
 import {
   EDIT_PATH,
   editPaths,
+  NO_CHANGES,
   presentEditDelete,
   presentEditForm,
   presentEditIndex,
@@ -224,6 +225,16 @@ export function editRouter(
     parsed: Extract<ParsedForm, { ok: true }>,
     loaded: LoadTime,
   ): Promise<void> {
+    const saved = await service.find(key, id);
+    if (saved !== undefined && sameAsSaved(parsed.values, saved.values)) {
+      await showForm(res, key, 400, {
+        id,
+        problems: [NO_CHANGES],
+        submitted: parsed.submitted,
+        updatedAt: loaded.text,
+      });
+      return;
+    }
     try {
       await service.update(key, id, parsed.values, actorOf(res), loaded.date);
       res.redirect(303, `${editPaths.record(key, id)}?saved=updated`);

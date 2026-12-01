@@ -316,6 +316,11 @@ export interface EditFormViewModel extends CataloguePageViewModel {
   readonly delete: LinkItem | null;
   /** Where the Preview button posts to. */
   readonly previewAction: string;
+  /**
+   * Shown by the page's script, without posting, if Save is pressed with
+   * nothing changed. Only set when the form shows the record as saved.
+   */
+  readonly noChanges: string | null;
 }
 
 /** Shown when a preview can't be used, with a way back to the form. */

@@ -206,3 +206,10 @@ export function parseForm(entity: EditEntity, body: unknown, mode: FormMode): Pa
   if (mode === "create" && entity.keyFromSlug === true) values.key = values.slug ?? null;
   return { ok: true, values, submitted };
 }
+
+/** Whether checked values are what is already saved, so saving them would change nothing. */
+export function sameAsSaved(values: EditValues, saved: EditValues): boolean {
+  return Object.entries(values).every(
+    ([name, value]) => JSON.stringify(value) === JSON.stringify(saved[name] ?? null),
+  );
+}

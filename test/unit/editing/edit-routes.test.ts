@@ -421,6 +421,21 @@ describe("saving changes", () => {
     expect(service.writes[0]?.expectedUpdatedAt?.toISOString()).toBe(CHANGED_AT.toISOString());
   });
 
+  it("says there are no changes and writes nothing when the values are as saved", async () => {
+    const { response, service } = await post("/edit/vendors/3", {
+      name: "Compass Co",
+      description: "Makes compasses.",
+      url: "https://compass.example.com",
+      supportContact: "",
+      dataProtectionContact: "",
+      updatedAt: CHANGED_AT.toISOString(),
+    });
+
+    expect(response.status).toBe(400);
+    expect(await response.text()).toContain("You have not made any changes");
+    expect(service.writes).toEqual([]);
+  });
+
   it("refuses a form that doesn't say when the record was loaded", async () => {
     for (const updatedAt of [undefined, "", "yesterday"]) {
       const body: Record<string, string> = { name: "x" };

@@ -81,6 +81,24 @@ test("an editor changes a record and the change shows on the page", async ({ pag
   await expect(page.getByText("Added by an editing test.")).toBeVisible();
 });
 
+test("saving without changing anything says there are no changes", async ({ page }) => {
+  const { slug, name } = unique("vendor");
+  await addVendor(page, name, slug);
+  await expect(page.getByText(/created/i).first()).toBeVisible();
+  const posts: string[] = [];
+  page.on("request", (request) => {
+    if (request.method() === "POST") posts.push(request.url());
+  });
+
+  await page.getByRole("button", { name: "Save" }).click();
+
+  await expect(page.getByRole("heading", { name: "There is a problem" })).toBeVisible();
+  await expect(page.getByText("You have not made any changes.")).toBeVisible();
+  await expect(page.getByText(/was updated/i)).toHaveCount(0);
+  // With JavaScript the page says so without sending the form; without it, the server does.
+  if (test.info().project.use.javaScriptEnabled !== false) expect(posts).toEqual([]);
+});
+
 test("a draft page is saved but not shown to readers", async ({ page }) => {
   const { slug, name } = unique("draft");
 
