@@ -296,6 +296,26 @@ describe("saving from a preview", () => {
     expect(service.writes[0]?.actor.email).toBe(TEST_MODE_ACTOR);
   });
 
+  it("keeps the summary of the change through the preview", async () => {
+    const service = await start();
+    const { html } = await previewOf("/edit/vendors/3/preview", {
+      ...VENDOR_VALUES,
+      changeSummary: "Renamed after the merger",
+    });
+
+    const edit = formWithButton(html, EDIT_AGAIN);
+    const save = formWithButton(html, SAVE);
+    const continued = await post(edit.action, { preview: edit.preview });
+    await post(save.action, { preview: save.preview });
+
+    expect(
+      cheerio
+        .load(await continued.text())("input[name=changeSummary]")
+        .attr("value"),
+    ).toBe("Renamed after the merger");
+    expect(service.writes[0]?.changeSummary).toBe("Renamed after the merger");
+  });
+
   it("adds a new record from a preview", async () => {
     const service = await start();
     const { html } = await previewOf("/edit/vendors/preview", {

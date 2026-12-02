@@ -58,6 +58,8 @@
           {% endif %}
         {% endfor %}
 
+        {{ govukInput(page.changeSummary.params) }}
+
         <div class="govuk-button-group">
           {{ govukButton({ text: "Save", preventDoubleClick: true }) }}
           {{ govukButton({

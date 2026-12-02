@@ -112,6 +112,16 @@ function savedRecordOf(change: Change): { readonly id?: number; readonly updated
   return change.id === undefined ? {} : { id: change.id, updatedAt: change.loaded.text };
 }
 
+/** The editor's summary of the change, if they typed one. It is optional. */
+function changeSummaryFrom(body: unknown): string | undefined {
+  const raw =
+    typeof body === "object" && body !== null && "changeSummary" in body
+      ? body.changeSummary
+      : undefined;
+  const text = typeof raw === "string" ? raw.trim() : "";
+  return text === "" ? undefined : text;
+}
+
 /** Who is editing, as requireEditor found. Every edit route runs after it. */
 function actorOf(res: Response): Actor {
   const { editor } = res.locals;
@@ -170,6 +180,7 @@ export function editRouter(
       readonly problems?: readonly string[];
       readonly submitted: Readonly<Record<string, string>>;
       readonly updatedAt?: string;
+      readonly changeSummary?: string | undefined;
       readonly stale?: boolean;
     },
   ): Promise<void> {
@@ -203,9 +214,10 @@ export function editRouter(
     res: Response,
     key: EditEntityKey,
     parsed: Extract<ParsedForm, { ok: true }>,
+    changeSummary: string | undefined,
   ): Promise<void> {
     try {
-      const created = await service.create(key, parsed.values, actorOf(res));
+      const created = await service.create(key, parsed.values, actorOf(res), changeSummary);
       res.redirect(303, `${editPaths.record(key, created.id)}?saved=created`);
     } catch (error) {
       const failure = repositoryProblem(error, ["duplicate", "invalid_reference", "invalid_value"]);
@@ -213,6 +225,7 @@ export function editRouter(
       await showForm(res, key, 400, {
         problems: [WRITE_PROBLEMS[failure.kind] ?? ""],
         submitted: parsed.submitted,
+        changeSummary,
       });
     }
   }
@@ -224,6 +237,7 @@ export function editRouter(
     id: number,
     parsed: Extract<ParsedForm, { ok: true }>,
     loaded: LoadTime,
+    changeSummary: string | undefined,
   ): Promise<void> {
     const saved = await service.find(key, id);
     if (saved !== undefined && sameAsSaved(parsed.values, saved.values)) {
@@ -232,11 +246,12 @@ export function editRouter(
         problems: [NO_CHANGES],
         submitted: parsed.submitted,
         updatedAt: loaded.text,
+        changeSummary,
       });
       return;
     }
     try {
-      await service.update(key, id, parsed.values, actorOf(res), loaded.date);
+      await service.update(key, id, parsed.values, actorOf(res), loaded.date, changeSummary);
       res.redirect(303, `${editPaths.record(key, id)}?saved=updated`);
     } catch (error) {
       const failure = repositoryProblem(error, [
@@ -252,6 +267,7 @@ export function editRouter(
         problems: [stale ? STALE_PROBLEM : (WRITE_PROBLEMS[failure.kind] ?? "")],
         submitted: parsed.submitted,
         updatedAt: loaded.text,
+        changeSummary,
         stale,
       });
     }
@@ -263,10 +279,12 @@ export function editRouter(
     key: EditEntityKey,
     change: Change,
     parsed: ParsedForm,
+    changeSummary: string | undefined,
   ): Promise<void> {
-    if (!parsed.ok) await showForm(res, key, 400, { ...parsed, ...savedRecordOf(change) });
-    else if (change.id === undefined) await saveCreate(res, key, parsed);
-    else await saveUpdate(res, key, change.id, parsed, change.loaded);
+    if (!parsed.ok) {
+      await showForm(res, key, 400, { ...parsed, ...savedRecordOf(change), changeSummary });
+    } else if (change.id === undefined) await saveCreate(res, key, parsed, changeSummary);
+    else await saveUpdate(res, key, change.id, parsed, change.loaded, changeSummary);
   }
 
   /**
@@ -318,8 +336,9 @@ export function editRouter(
         const body = formBody(req);
         const change: Change = id === undefined ? {} : { id, loaded: loadedAt(body) };
         const parsed = parseChange(key, change, body);
+        const changeSummary = changeSummaryFrom(body);
         if (!parsed.ok) {
-          await showForm(res, key, 400, { ...parsed, ...savedRecordOf(change) });
+          await showForm(res, key, 400, { ...parsed, ...savedRecordOf(change), changeSummary });
           return;
         }
         let data: Awaited<ReturnType<PreviewService["build"]>>;
@@ -332,6 +351,7 @@ export function editRouter(
             problems: [WRITE_PROBLEMS.invalid_reference ?? ""],
             submitted: parsed.submitted,
             ...savedRecordOf(change),
+            changeSummary,
           });
           return;
         }
@@ -339,7 +359,9 @@ export function editRouter(
           entity: key,
           ...(change.id === undefined ? {} : { id: change.id, loadedAt: change.loaded.text }),
           actor: actorOf(res).email,
-          values: parsed.submitted,
+          // The change summary travels with the values, so it is kept when saved from the preview.
+          values:
+            changeSummary === undefined ? parsed.submitted : { ...parsed.submitted, changeSummary },
         });
         const previewPage = presentPreview(
           data,
@@ -360,7 +382,13 @@ export function editRouter(
         const opened = await openPreview(req, res, key, idOf(req));
         if (opened === undefined) return;
         // The values are checked again: the signature shows who made the payload, not that it is valid.
-        await save(res, key, opened.change, parseChange(key, opened.change, opened.values));
+        await save(
+          res,
+          key,
+          opened.change,
+          parseChange(key, opened.change, opened.values),
+          changeSummaryFrom(opened.values),
+        );
       }),
     );
 
@@ -374,6 +402,7 @@ export function editRouter(
         await showForm(res, key, 200, {
           ...savedRecordOf(opened.change),
           submitted: opened.values,
+          changeSummary: changeSummaryFrom(opened.values),
         });
       }),
     );
@@ -410,7 +439,8 @@ export function editRouter(
     form,
     route(async (req, res) => {
       const key = entityFrom(req);
-      await save(res, key, {}, parseChange(key, {}, formBody(req)));
+      const body = formBody(req);
+      await save(res, key, {}, parseChange(key, {}, body), changeSummaryFrom(body));
     }),
   );
 
@@ -437,7 +467,7 @@ export function editRouter(
       const id = idFrom(req);
       const body = formBody(req);
       const change: Change = { id, loaded: loadedAt(body) };
-      await save(res, key, change, parseChange(key, change, body));
+      await save(res, key, change, parseChange(key, change, body), changeSummaryFrom(body));
     }),
   );
 
