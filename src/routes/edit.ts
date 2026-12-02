@@ -77,6 +77,16 @@ function loadedAt(body: unknown): { date: Date; text: string } {
   return { date, text };
 }
 
+/** The editor's summary of the change, if they typed one. It is optional. */
+function changeSummaryFrom(body: unknown): string | undefined {
+  const raw =
+    typeof body === "object" && body !== null && "changeSummary" in body
+      ? body.changeSummary
+      : undefined;
+  const text = typeof raw === "string" ? raw.trim() : "";
+  return text === "" ? undefined : text;
+}
+
 /** Who is editing, as requireEditor found. Every edit route runs after it. */
 function actorOf(res: Response): Actor {
   const { editor } = res.locals;
@@ -133,6 +143,7 @@ export function editRouter(
       readonly problems?: readonly string[];
       readonly submitted: Readonly<Record<string, string>>;
       readonly updatedAt?: string;
+      readonly changeSummary?: string | undefined;
       readonly stale?: boolean;
     },
   ): Promise<void> {
@@ -192,13 +203,15 @@ export function editRouter(
     form,
     route(async (req, res) => {
       const key = entityFrom(req);
-      const parsed = parseForm(EDIT_ENTITIES[key], formBody(req), "create");
+      const body = formBody(req);
+      const changeSummary = changeSummaryFrom(body);
+      const parsed = parseForm(EDIT_ENTITIES[key], body, "create");
       if (!parsed.ok) {
-        await showForm(res, key, 400, parsed);
+        await showForm(res, key, 400, { ...parsed, changeSummary });
         return;
       }
       try {
-        const created = await service.create(key, parsed.values, actorOf(res));
+        const created = await service.create(key, parsed.values, actorOf(res), changeSummary);
         res.redirect(303, `${editPaths.record(key, created.id)}?saved=created`);
       } catch (error) {
         const failure = repositoryProblem(error, [
@@ -210,6 +223,7 @@ export function editRouter(
         await showForm(res, key, 400, {
           problems: [WRITE_PROBLEMS[failure.kind] ?? ""],
           submitted: parsed.submitted,
+          changeSummary,
         });
       }
     }),
@@ -238,13 +252,14 @@ export function editRouter(
       const id = idFrom(req);
       const body = formBody(req);
       const loaded = loadedAt(body);
+      const changeSummary = changeSummaryFrom(body);
       const parsed = parseForm(EDIT_ENTITIES[key], body, "update");
       if (!parsed.ok) {
-        await showForm(res, key, 400, { ...parsed, id, updatedAt: loaded.text });
+        await showForm(res, key, 400, { ...parsed, id, updatedAt: loaded.text, changeSummary });
         return;
       }
       try {
-        await service.update(key, id, parsed.values, actorOf(res), loaded.date);
+        await service.update(key, id, parsed.values, actorOf(res), loaded.date, changeSummary);
         res.redirect(303, `${editPaths.record(key, id)}?saved=updated`);
       } catch (error) {
         const failure = repositoryProblem(error, [
@@ -260,6 +275,7 @@ export function editRouter(
           problems: [stale ? STALE_PROBLEM : (WRITE_PROBLEMS[failure.kind] ?? "")],
           submitted: parsed.submitted,
           updatedAt: loaded.text,
+          changeSummary,
           stale,
         });
       }

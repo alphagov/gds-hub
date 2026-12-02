@@ -74,6 +74,7 @@ test("an editor changes a record and the change shows on the page", async ({ pag
   await expect(page.getByText(/created/i).first()).toBeVisible();
 
   await page.getByLabel("Description").fill("Added by an editing test.");
+  await page.getByLabel("What you changed").fill("Added a description");
   await page.getByRole("button", { name: "Save" }).click();
 
   await expect(page.getByText(/saved|updated/i).first()).toBeVisible();
@@ -102,12 +103,14 @@ test("the form shows what is wrong and keeps what you typed", async ({ page }) =
   await page.getByLabel("Slug").fill("Not A Slug");
   await page.getByLabel("Web address").fill("javascript:alert(1)");
   await page.getByLabel("Description").fill("Words that must survive.");
+  await page.getByLabel("What you changed").fill("Added a new vendor");
   await page.getByRole("button", { name: "Save" }).click();
 
   await expect(page.getByRole("heading", { name: "There is a problem" })).toBeVisible();
   await expect(page.getByRole("link", { name: /slug/i }).first()).toBeVisible();
   await expect(page.getByLabel("Slug")).toHaveValue("Not A Slug");
   await expect(page.getByLabel("Description")).toHaveValue("Words that must survive.");
+  await expect(page.getByLabel("What you changed")).toHaveValue("Added a new vendor");
   await expect(page.getByText(WARNING).first()).toBeVisible();
 });
 

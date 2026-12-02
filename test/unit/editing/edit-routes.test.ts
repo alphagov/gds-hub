@@ -381,6 +381,24 @@ describe("saving a new record", () => {
     expect(html).not.toContain("private words");
   });
 
+  it("records the summary of the change the editor typed", async () => {
+    const { service } = await post("/edit/vendors", {
+      ...VALID_VENDOR,
+      changeSummary: "  Added the new supplier  ",
+    });
+
+    expect(service.writes[0]?.changeSummary).toBe("Added the new supplier");
+  });
+
+  it("saves without a summary of the change, as it is optional", async () => {
+    for (const body of [VALID_VENDOR, { ...VALID_VENDOR, changeSummary: "   " }]) {
+      const { response, service } = await post("/edit/vendors", body);
+
+      expect(response.status).toBe(303);
+      expect(service.writes[0]?.changeSummary).toBeUndefined();
+    }
+  });
+
   it("refuses a body that isn't form data", async () => {
     await start();
     const response = await fetch(`${running?.baseUrl ?? ""}/edit/vendors`, {
@@ -442,6 +460,28 @@ describe("saving changes", () => {
     expect(html).toMatch(/changed (by someone else|since)/i);
     expect(html).toContain("My careful words");
     expect(html).toMatch(/href="\/edit\/vendors\/3"/);
+  });
+
+  it("records the summary of the change with the changes", async () => {
+    const { service } = await post("/edit/vendors/3", {
+      ...UPDATE,
+      changeSummary: "Renamed after the merger",
+    });
+
+    expect(service.writes[0]?.changeSummary).toBe("Renamed after the merger");
+  });
+
+  it("keeps the summary of the change when the form is shown again", async () => {
+    const stale = fakeEditService({ update: () => Promise.reject(repositoryError("stale")) });
+    const summary = { changeSummary: "Renamed after the merger" };
+
+    const invalid = await post("/edit/vendors/3", { ...UPDATE, ...summary, name: "" });
+    const clash = await post("/edit/vendors/3", { ...UPDATE, ...summary }, { service: stale });
+
+    for (const { response } of [invalid, clash]) {
+      const field = cheerio.load(await response.text())("input#changeSummary");
+      expect(field.attr("value")).toBe("Renamed after the merger");
+    }
   });
 
   it("gives page not found if the record has gone", async () => {

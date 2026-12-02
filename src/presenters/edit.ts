@@ -189,6 +189,8 @@ export interface EditFormInput {
   readonly submitted?: Readonly<Record<string, string>> | undefined;
   /** When the form being shown was loaded. Kept from the original form after a problem. */
   readonly updatedAt?: string | undefined;
+  /** The summary of the change that was typed, when the form is shown again after a problem. */
+  readonly changeSummary?: string | undefined;
   readonly errors?: readonly FormError[];
   /** Problems that aren't about one field. */
   readonly problems?: readonly string[];
@@ -203,6 +205,7 @@ export function presentEditForm({
   choices,
   submitted,
   updatedAt,
+  changeSummary = "",
   errors = [],
   problems = [],
   saved,
@@ -240,6 +243,16 @@ export function presentEditForm({
     fields: fields.map((field) =>
       fieldViewModel(field, initial(field), choices[field.name] ?? [], errorFor.get(field.name)),
     ),
+    changeSummary: {
+      component: "input",
+      params: {
+        id: "changeSummary",
+        name: "changeSummary",
+        label: { text: "What you changed (optional)", classes: "govuk-label--s" },
+        hint: { text: "For example, updated the contact email" },
+        value: changeSummary,
+      },
+    },
     cancel: { text: "Cancel", href: editPaths.list(key) },
     latest:
       stale && record !== undefined

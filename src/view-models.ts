@@ -295,6 +295,8 @@ export interface EditFormViewModel extends CataloguePageViewModel {
   /** The slug of a record that exists, shown as text because it can't be changed. */
   readonly slug: SummaryRow | null;
   readonly fields: readonly EditFieldViewModel[];
+  /** The optional summary of the change, kept in the audit log rather than on the record. */
+  readonly changeSummary: EditFieldViewModel;
   readonly cancel: LinkItem;
   /** After a clash with someone else's change: where to see the latest version. */
   readonly latest: LinkItem | null;

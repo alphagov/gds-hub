@@ -43,7 +43,13 @@ export interface EditService {
   find(entity: EditEntityKey, id: number): Promise<EditRecordDetail | undefined>;
   /** The records each of the form's choice fields can pick from, keyed by field name. */
   choices(entity: EditEntityKey): Promise<Readonly<Record<string, ChoiceOption[]>>>;
-  create(entity: EditEntityKey, values: EditValues, actor: Actor): Promise<EditRecord>;
+  /** `changeSummary` is the editor's description of the change, kept in the audit log. */
+  create(
+    entity: EditEntityKey,
+    values: EditValues,
+    actor: Actor,
+    changeSummary?: string,
+  ): Promise<EditRecord>;
   /**
    * Saves changes. `expectedUpdatedAt` is when the editor's form was loaded:
    * if the record has changed since, nothing is written ("stale").
@@ -54,6 +60,7 @@ export interface EditService {
     values: EditValues,
     actor: Actor,
     expectedUpdatedAt: Date,
+    changeSummary?: string,
   ): Promise<EditRecord>;
   remove(
     entity: EditEntityKey,
@@ -72,12 +79,16 @@ type Row = Readonly<Record<string, unknown>>;
 interface RowRepository {
   list(): Promise<Row[]>;
   getById(id: number): Promise<Row | undefined>;
-  create(values: Row, actor: Actor): Promise<Row>;
+  create(
+    values: Row,
+    actor: Actor,
+    options: { readonly changeSummary?: string | undefined },
+  ): Promise<Row>;
   update(
     id: number,
     changes: Row,
     actor: Actor,
-    options: { readonly expectedUpdatedAt: Date },
+    options: { readonly expectedUpdatedAt: Date; readonly changeSummary?: string | undefined },
   ): Promise<{ readonly record: Row }>;
   remove(id: number, actor: Actor, options: { readonly expectedUpdatedAt: Date }): Promise<Row>;
 }
@@ -166,23 +177,27 @@ export function createEditService(repositories: EditRepositories): EditService {
       return Object.fromEntries(entries);
     },
 
-    create: async (key, values, actor) => {
+    create: async (key, values, actor, changeSummary) => {
       const entity: EditEntity = EDIT_ENTITIES[key];
       const created = await repositoryFor(key).create(
         withPublishedAt(entity, values, undefined),
         actor,
+        { changeSummary },
       );
       return summary(entity, created);
     },
 
-    update: async (key, id, values, actor, expectedUpdatedAt) => {
+    update: async (key, id, values, actor, expectedUpdatedAt, changeSummary) => {
       const entity: EditEntity = EDIT_ENTITIES[key];
       const repository = repositoryFor(key);
       // Only records that track publishing need reading first.
       const current =
         entity.publishedAtField === undefined ? undefined : await repository.getById(id);
       const changes = withPublishedAt(entity, values, current);
-      const { record } = await repository.update(id, changes, actor, { expectedUpdatedAt });
+      const { record } = await repository.update(id, changes, actor, {
+        expectedUpdatedAt,
+        changeSummary,
+      });
       return summary(EDIT_ENTITIES[key], record);
     },
 
