@@ -1,3 +1,4 @@
+import { randomBytes } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { parseEnv } from "node:util";
 import { defineConfig, devices } from "@playwright/test";
@@ -15,6 +16,8 @@ function databaseUrl(): string {
   }
   return "postgres://gdshub:gdshub@localhost:5432/gdshub";
 }
+
+const DATABASE_URL = databaseUrl();
 
 const baseURL = `http://localhost:${PORT}`;
 
@@ -66,9 +69,11 @@ export default defineConfig({
         PORT: String(PORT),
         LOG_LEVEL: "warn",
         APP_VERSION: "e2e",
-        DATABASE_URL: databaseUrl(),
+        DATABASE_URL,
         // The editing tests need unauthenticated test mode switched on.
         EDIT_MODE: "test",
+        // A new secret each run, so none is ever written down.
+        PREVIEW_SIGNING_SECRET: randomBytes(32).toString("hex"),
       },
     },
     {
@@ -82,7 +87,7 @@ export default defineConfig({
         PORT: String(MIGRATED_PORT),
         LOG_LEVEL: "warn",
         APP_VERSION: "e2e",
-        DATABASE_URL: databaseUrl(),
+        DATABASE_URL,
       },
     },
   ],

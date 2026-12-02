@@ -34,7 +34,24 @@ export const editPaths = {
   add: (key: EditEntityKey) => `${EDIT_PATH}/${key}/new`,
   record: (key: EditEntityKey, id: number) => `${EDIT_PATH}/${key}/${String(id)}`,
   delete: (key: EditEntityKey, id: number) => `${EDIT_PATH}/${key}/${String(id)}/delete`,
+  /** The form for a record, or for adding one when there is no `id`. */
+  form: (key: EditEntityKey, id?: number) =>
+    id === undefined ? editPaths.add(key) : editPaths.record(key, id),
+  /** What a preview's buttons post to. `id` is left out for a record not yet added. */
+  preview: (key: EditEntityKey, id?: number) => stepPath(key, "preview", id),
+  save: (key: EditEntityKey, id?: number) => stepPath(key, "save", id),
+  /** Back to the form from a preview. */
+  continue: (key: EditEntityKey, id?: number) => stepPath(key, "continue", id),
 };
+
+function stepPath(key: EditEntityKey, step: string, id?: number): string {
+  return id === undefined
+    ? `${EDIT_PATH}/${key}/${step}`
+    : `${EDIT_PATH}/${key}/${String(id)}/${step}`;
+}
+
+/** Shown when an editor saves a form without changing anything. Nothing is written. */
+export const NO_CHANGES = "You have not made any changes.";
 
 /** What a change did, as the `saved` query parameter says after a redirect. */
 export const SAVED_RESULTS = ["created", "updated", "deleted"] as const;
@@ -241,6 +258,9 @@ export function presentEditForm({
       fieldViewModel(field, initial(field), choices[field.name] ?? [], errorFor.get(field.name)),
     ),
     cancel: { text: "Cancel", href: editPaths.list(key) },
+    previewAction: editPaths.preview(key, record?.id),
+    // A form shown again holds what was typed, so only the server can tell if it changed.
+    noChanges: record !== undefined && submitted === undefined ? NO_CHANGES : null,
     latest:
       stale && record !== undefined
         ? { text: "Open the latest version", href: editPaths.record(key, record.id) }
