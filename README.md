@@ -146,7 +146,7 @@ The database is the one on your Mac, so the sandbox uses your local data. `npm r
 
 `db:reset` and `db:seed` only run against a local database (`localhost`, `127.0.0.1`, `[::1]` or `db`). `db:reset` also checks what is in the database before it drops anything. It refuses if the database has tables this app doesn't create, imported data, or rows with no audit record of being created. If it refuses, run `docker compose down -v` to delete the database volume, then start the database again with `docker compose up -d db` and run `npm run db:reset`.
 
-Migrations must be backward compatible (expand, then contract). After changing the schema, run `npm run db:generate` and commit the generated SQL.
+Schema changes must be two-step: a migration must work with the code that is still running. To drop or rename a column, release code that stops using it first, then remove it in a later migration. After changing the schema, run `npm run db:generate` and commit the generated SQL.
 
 ## Migrating data from the current Hub
 
@@ -198,19 +198,19 @@ Every edit form has a Preview button. It shows the real page with what you typed
 
 ## Scripts
 
-| Command             | What it does                                                     |
-| ------------------- | ---------------------------------------------------------------- |
-| `npm run dev`       | Starts the app in watch mode                                     |
-| `npm run build`     | Compiles TypeScript from `src/` to `dist/`                       |
-| `npm start`         | Runs the compiled app from `dist/`                               |
-| `npm run lint`      | Runs ESLint and checks formatting with Prettier                  |
-| `npm run format`    | Fixes formatting with Prettier                                   |
-| `npm run typecheck` | Type-checks the app, the tests and the config files              |
-| `npm test`          | Runs the Vitest unit tests                                       |
-| `npm run test:e2e`  | Builds the app, starts it on port 3100 and runs Playwright tests |
-| `npm run db:reset`  | Sets up the local database with migrations and sample data       |
+| Command             | What it does                                                        |
+| ------------------- | ------------------------------------------------------------------- |
+| `npm run dev`       | Starts the app in watch mode                                        |
+| `npm run build`     | Compiles TypeScript from `src/` to `dist/`                          |
+| `npm start`         | Runs the compiled app from `dist/`                                  |
+| `npm run lint`      | Runs ESLint and checks formatting with Prettier                     |
+| `npm run format`    | Fixes formatting with Prettier                                      |
+| `npm run typecheck` | Type-checks the app, the tests, the CI scripts and the config files |
+| `npm test`          | Runs the Vitest unit tests                                          |
+| `npm run test:e2e`  | Builds the app, starts it on port 3100 and runs Playwright tests    |
+| `npm run db:reset`  | Sets up the local database with migrations and sample data          |
 
-The other database commands are in [Database](#database). The `migrate:*` and `check:no-migration-data` commands are in [docs/migration.md](docs/migration.md).
+The other database commands are in [Database](#database). The `migrate:*` and `check:no-migration-data` commands are in [docs/migration.md](docs/migration.md). `npm run check:no-aws-identifiers` fails if a file holds an AWS account ID in an ARN or an ECR registry address; CI and the pre-commit hook run it.
 
 Before you open a pull request, run:
 
@@ -218,7 +218,7 @@ Before you open a pull request, run:
 npm run lint && npm run typecheck && npm test && npm run test:e2e
 ```
 
-The same checks run on every pull request in GitHub Actions ([.github/workflows/test.yml](.github/workflows/test.yml)), and must pass before the pull request can be merged. The workflow reads the Node version from `engines.node` in `package.json` and uses the same Postgres image as `docker-compose.yml`, so change those files rather than the workflow when versions change.
+The same checks run on every pull request in GitHub Actions ([.github/workflows/test.yml](.github/workflows/test.yml)), and must pass before the pull request can be merged. Every pull request also runs `terraform fmt` and `validate` (`plan.yml`), and pull requests from this repository then run a read-only Terraform plan in AWS, and every merge to main runs the tests and then deploys to development from AWS (`deploy.yml`). Neither shows AWS output in GitHub, because this repository is public. The workflow reads the Node version from `engines.node` in `package.json` and uses the same Postgres image as `docker-compose.yml`, so change those files rather than the workflow when versions change.
 
 ## Project structure
 

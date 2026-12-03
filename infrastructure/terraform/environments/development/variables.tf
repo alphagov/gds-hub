@@ -10,31 +10,6 @@ variable "allowed_cidrs" {
   sensitive   = true
 }
 
-variable "github_oidc_provider_arn" {
-  description = "ARN of the GitHub OIDC provider: the bootstrap stack's github_oidc_provider_arn output."
-  type        = string
-  sensitive   = true
-}
-
-variable "github_repository" {
-  description = "The repository whose deploy workflow may assume the deploy role, as \"owner/name\"."
-  type        = string
-  default     = "alphagov/gds-hub"
-}
-
-variable "github_environment" {
-  description = "The GitHub environment the deploy job runs in."
-  type        = string
-  default     = "development"
-}
-
-variable "github_subject" {
-  description = "The exact OIDC token subject to trust, if the repository doesn't use the default \"repo:owner/name:environment:name\" form. Leave null for the default."
-  type        = string
-  default     = null
-  sensitive   = true
-}
-
 variable "create_service" {
   description = "Create the Express service and the CloudFront distribution, and attach the WAF. Leave false for the first apply; set true once the first image is pushed and the schema migrated."
   type        = bool
@@ -42,13 +17,19 @@ variable "create_service" {
 }
 
 variable "app_image" {
-  description = "The image the service starts with, by digest. Needed when create_service is true."
+  description = "The image the service runs, by digest. Needed when create_service is true. The deploy pipeline sets it on every deploy; once it does, leave it out of terraform.tfvars and pass it with -var when applying by hand."
   type        = string
   default     = ""
 }
 
+variable "schema_migration_image" {
+  description = "The image the schema migration task runs, by digest. The deploy pipeline sets it on every deploy. Leave null for the placeholder."
+  type        = string
+  default     = null
+}
+
 variable "alb_arn" {
-  description = "ARN of the load balancer Express Mode created, if looking it up by tag doesn't work."
+  description = "ARN of the load balancer Express Mode created. Set it once the service exists (the load_balancer_arn output), so a deploy never replaces the web ACL association. Leave empty only for the apply that creates the service."
   type        = string
   default     = ""
 }

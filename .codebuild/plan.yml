@@ -1,0 +1,47 @@
+version: 0.2
+
+# Runs in AWS (CodeBuild) for a pull request from this repository, started by
+# .github/workflows/plan.yml. The logs stay in AWS because the repository is
+# public. It shows what a deploy would change. terraform fmt and validate run
+# before it, in the workflow. Nothing is saved or applied: the deploy makes its
+# own plan.
+#
+# The build's role is read-only, so the plan doesn't take the state lock
+# (-lock=false). That also stops a pull request check blocking a deploy.
+#
+# ENVIRONMENT (for example "development") comes from the workflow. TFVARS and
+# TF_BACKEND are the environment's terraform.tfvars and backend configuration.
+# They are SECRETS_MANAGER environment variables on the CodeBuild project,
+# defined in the infrastructure repository, so CodeBuild reads them from
+# Secrets Manager before the build starts and no secret name is in this one.
+
+env:
+  variables:
+    TF_IN_AUTOMATION: "true"
+    TF_INPUT: "0"
+    TF_CLI_ARGS_init: "-no-color"
+    TF_CLI_ARGS_plan: "-no-color"
+
+phases:
+  install:
+    commands:
+      # Download the release and check it against the SHA-256 in this repository,
+      # so a changed download fails the build. Nothing is trusted from the network.
+      # Where the hash comes from, and how to change it: docs/progress/progress-phase14.md.
+      - curl --silent --show-error --fail --location --output terraform.zip https://releases.hashicorp.com/terraform/$(cat .terraform-version)/terraform_$(cat .terraform-version)_linux_arm64.zip
+      - sha256sum --check .codebuild/terraform.sha256
+      - unzip -q terraform.zip terraform -d /usr/local/bin
+
+  build:
+    commands:
+      - TF_DIR=infrastructure/terraform/environments/$ENVIRONMENT
+      - echo "$TFVARS" > $TF_DIR/terraform.tfvars
+      - echo "$TF_BACKEND" > $TF_DIR/backend.hcl
+      - terraform -chdir=$TF_DIR init -backend-config=backend.hcl
+      # The deploy sets both images, so plan with the ones running now. Otherwise
+      # the stored tfvars would show both reverting to their first images. Until a
+      # deploy has recorded schema_migration_image, the task still has the
+      # placeholder image.
+      - APP_IMAGE=$(terraform -chdir=$TF_DIR output -raw service_image)
+      - SCHEMA_MIGRATION_IMAGE=$(terraform -chdir=$TF_DIR output -raw schema_migration_image 2>/dev/null || echo "$(terraform -chdir=$TF_DIR output -raw ecr_repository_url):bootstrap")
+      - terraform -chdir=$TF_DIR plan -lock=false -var "app_image=$APP_IMAGE" -var "schema_migration_image=$SCHEMA_MIGRATION_IMAGE"

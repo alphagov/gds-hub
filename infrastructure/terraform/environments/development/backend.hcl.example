@@ -1,0 +1,7 @@
+# Copy to backend.hcl (git-ignored) and replace the placeholders. Pass it to
+# terraform init with -backend-config=backend.hcl. The same content goes in the
+# pipeline's backend secret. Never commit the real values.
+#
+# The state bucket's name and region, from whoever administers the account.
+bucket = "replace-with-the-state-bucket-name"
+region = "eu-west-2"

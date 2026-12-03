@@ -293,15 +293,17 @@ The phase numbers are unchanged, so Phase 8 still follows Phase 6.
 
 ## Phase 14: CI/CD pipeline
 
-**Goal:** merges deploy to pre-prod, then to prod after approval. Pull requests are already tested by `.github/workflows/test.yml` (added after Phase 0); this phase builds on it rather than replacing it.
-**Out of scope:** per-PR preview environments.
+**Goal:** merges to main automatically deploy. Pull requests are already tested by `.github/workflows/test.yml` (added after Phase 0); this phase builds on it rather than replacing it.
+**Out of scope:** per-PR preview environments, and production (there is only a development environment so far).
+**Note:** the account bootstrap, the IAM roles and the CodeBuild pipeline are managed in a separate private infrastructure repository. This repository keeps the service infrastructure, the buildspecs and the workflows that start builds.
 
 ### Done when
 
-- A merge deploys to pre-prod automatically.
-- Prod needs approval and uses the same image digest.
+- Every pull request is tested, and a pull request from this repository also runs a read-only Terraform plan in AWS, whose output isn't visible in GitHub.
+- A merge to main runs the full tests, then deploys to development automatically from AWS (CodeBuild), with no stored AWS keys.
+- A rollback to an earlier commit on main is one manual workflow run.
 
-**Handover:** workflow names, required secrets and variables, rollback steps.
+**Handover:** workflow names, required secrets and variables, one-off setup, rollback steps.
 
 ---
 

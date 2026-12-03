@@ -1,15 +1,22 @@
 # The development environment, built from the modules in dependency order:
 #
-#   network -> security -> database -> storage -> iam -> service -> cdn -> edge
-#                                                              \-> deploy_role
+#   network -> security -> database -> storage -> service -> cdn -> edge
 #
-# Each module takes only what the ones before it output. The service, the
-# CloudFront distribution and the WAF association are created in a second
-# apply (create_service), once the first image has been pushed and the schema
-# migrated.
+# Each module takes only what the ones before it output. The roles the service
+# and tasks run as, and the build pipeline, are managed outside this
+# repository; this stack reads the role ARNs from SSM Parameter Store.
+#
+# The service, the CloudFront distribution and the WAF association are created
+# in a second apply (create_service), once the first image has been pushed and
+# the schema migrated.
 
 locals {
-  name = "hub-development"
+  name        = "hub-development"
+  environment = "development"
+
+  # Editing without sign-in, so editing can be tried in development. Switch it
+  # off when sign-in is delivered: everyone who can reach the service can edit.
+  test_mode_editing = true
 }
 
 module "network" {
@@ -41,12 +48,19 @@ module "storage" {
   name = local.name
 }
 
-module "iam" {
-  source = "../../modules/iam"
+# The secret that signs editing previews. The infrastructure repository creates
+# it, allows the execution role to read it, and an administrator sets its value.
+data "aws_secretsmanager_secret" "preview_signing" {
+  count = local.test_mode_editing ? 1 : 0
 
-  name                 = local.name
-  database_secret_arn  = module.database.master_user_secret_arn
-  migration_bucket_arn = module.storage.migration_bucket_arn
+  name = "${local.name}-app-preview-signing"
+}
+
+# The values are sensitive, so they stay out of plan output.
+data "aws_ssm_parameter" "role" {
+  for_each = toset(["execution", "infrastructure", "app-task", "data-migration-task"])
+
+  name = "/hub/${local.environment}/roles/${each.key}"
 }
 
 module "service" {
@@ -56,10 +70,10 @@ module "service" {
   region                          = var.region
   subnet_ids                      = module.network.public_subnet_ids
   security_group_id               = module.security.tasks_security_group_id
-  execution_role_arn              = module.iam.execution_role_arn
-  infrastructure_role_arn         = module.iam.infrastructure_role_arn
-  app_task_role_arn               = module.iam.app_task_role_arn
-  data_migration_task_role_arn    = module.iam.data_migration_task_role_arn
+  execution_role_arn              = data.aws_ssm_parameter.role["execution"].value
+  infrastructure_role_arn         = data.aws_ssm_parameter.role["infrastructure"].value
+  app_task_role_arn               = data.aws_ssm_parameter.role["app-task"].value
+  data_migration_task_role_arn    = data.aws_ssm_parameter.role["data-migration-task"].value
   database_address                = module.database.address
   database_port                   = module.database.port
   database_name                   = module.database.database_name
@@ -70,13 +84,12 @@ module "service" {
   data_migration_log_group_name   = module.storage.data_migration_log_group_name
   create_service                  = var.create_service
   app_image                       = var.app_image
+  schema_migration_image          = var.schema_migration_image
+  test_mode_editing               = local.test_mode_editing
+  preview_signing_secret_arn      = one(data.aws_secretsmanager_secret.preview_signing[*].arn)
 
   # CloudFront and the load balancer both add to X-Forwarded-For.
   trust_proxy_hops = 2
-
-  # The roles' policy attachments must exist before the service is created,
-  # or deleting it can fail while the roles are still draining.
-  depends_on = [module.iam]
 }
 
 module "cdn" {
@@ -105,23 +118,4 @@ module "edge" {
   # the web ACL must only start requiring CloudFront's header once the
   # distribution is deployed.
   depends_on = [module.service, module.cdn]
-}
-
-module "deploy_role" {
-  source = "../../modules/deploy-role"
-
-  name                           = local.name
-  github_oidc_provider_arn       = var.github_oidc_provider_arn
-  github_repository              = var.github_repository
-  github_environment             = var.github_environment
-  github_subject                 = var.github_subject
-  ecr_repository_arn             = module.storage.ecr_repository_arn
-  execution_role_arn             = module.iam.execution_role_arn
-  app_task_role_arn              = module.iam.app_task_role_arn
-  cluster_arn                    = module.service.cluster_arn
-  cluster_name                   = module.service.cluster_name
-  schema_migration_task_family   = module.service.schema_migration_task_family
-  schema_migration_log_group_arn = module.storage.schema_migration_log_group_arn
-  service_enabled                = var.create_service
-  service_arn                    = module.service.service_arn
 }

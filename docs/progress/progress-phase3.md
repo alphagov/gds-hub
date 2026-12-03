@@ -190,7 +190,7 @@ Contracts are shown to everyone, as on the current Hub (developer's decision). T
   - **Why:** nothing has been deployed and the developer's local database was the only one. CI creates a new database on every run.
   - **What changed:** `drizzle/` was regenerated: `0000_init` from the current schema (so it has no `source_ip`), then the hand-written `0001_search` and `0002_audit_log_append_only` registered again with `drizzle-kit generate --custom`, unchanged.
   - **Local databases:** existing ones have the old migration history. Rebuild them with `npm run db:reset` (or `docker compose down -v`).
-  - **Don't do this again.** Once any database exists that isn't disposable (a shared environment, staging or production), migrations are append-only and follow expand then contract.
+  - **Don't do this again.** Once any database exists that isn't disposable (a shared environment, staging or production), migrations are append-only and follow two-step schema changes (see `CLAUDE.md`).
 
 ## Steps to run on the host
 

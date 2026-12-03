@@ -12,3 +12,11 @@ migration-reports
 *.log
 docs
 test
+# Never part of the image. The deploy build writes the environment's
+# terraform.tfvars and backend.hcl into the source tree.
+infrastructure
+.codebuild
+.github
+**/*.tfvars
+**/backend.hcl
+terraform.zip
