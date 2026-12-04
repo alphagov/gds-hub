@@ -60,3 +60,5 @@ Ideas raised during phases that are out of scope for the phase that found them.
 - Switch off test mode editing in development (`test_mode_editing` in `environments/development/main.tf`) once sign-in is delivered (Phase 7).
 - Make `check:no-aws-identifiers` check the staged version of each file, as `check:no-migration-data` does, by sharing its file listing (Phase 14).
 - Add a production environment to the pipeline: a second environment directory here and in the infrastructure repository, GitHub environments and an entry in the workflows' matrices, once the branching and release approach is decided (Phase 14).
+- Choose production's `rollout` values when it is added. Development waits 1 minute after the canary and 1 after the full traffic shift; production may want longer, so the canary's alarm rollback has time to catch a slow failure (Phase 14).
+- Cache the image build's Docker layers in CodeBuild (local or ECR cache), so a deploy that changes only `src` doesn't reinstall dependencies. The cache setting is on the CodeBuild project, in the infrastructure repository (Phase 14).

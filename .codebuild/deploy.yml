@@ -83,11 +83,40 @@ phases:
       - for attempt in 1 2 3; do aws ecs wait tasks-stopped --cluster $CLUSTER --tasks $TASK_ARN && break; done
       - test "$(aws ecs describe-tasks --cluster $CLUSTER --tasks $TASK_ARN --query 'tasks[0].containers[0].exitCode' --output text)" = "0"
 
-      # 4. Give the service the new image. Terraform waits for the rollout to finish.
+      # 4. Make the rollout fast, with the values in the environment's rollout
+      # output. Express Mode always deploys with a canary: 5% of traffic moves to
+      # the new tasks, it waits, the rest moves, and it waits again before
+      # stopping the old tasks. Its default waits, slow health checks and long
+      # drain add about ten minutes to every deploy, and these values save most
+      # of it. Express Mode doesn't expose
+      # them, so they are set on the ECS service and its target groups directly.
+      # Its own updates keep them, and setting them on every deploy puts back any
+      # that drift. Neither change starts a deployment.
+      #
+      # With 1-minute waits, the canary's alarm rollback has only a short time to
+      # act, if it fires at all, so it catches only an obvious failure. The rest of the protection is the
+      # smoke test and post_build's rollback, and development finding breakage
+      # before production would. Only the waits change: the canary percentage,
+      # circuit breaker and alarm stay as Express Mode set them.
+      #
+      # The service has the cluster's name. The load balancer serves only this
+      # service, so it has exactly two target groups, Express Mode's blue and
+      # green pair. If it ever has more, the build stops rather than change
+      # another service's.
+      - ROLLOUT=$(terraform -chdir=$TF_DIR output -json rollout)
+      - DEPLOYMENT_CONFIGURATION=$(aws ecs describe-services --cluster $CLUSTER --services $CLUSTER --query 'services[0].deploymentConfiguration' --output json | jq --compact-output --argjson rollout "$ROLLOUT" '.bakeTimeInMinutes = $rollout.bake_minutes | .canaryConfiguration.canaryBakeTimeInMinutes = $rollout.canary_bake_minutes')
+      - test "$(echo "$DEPLOYMENT_CONFIGURATION" | jq -r .strategy)" = "CANARY"
+      - TARGET_GROUPS=$(aws elbv2 describe-target-groups --load-balancer-arn $(terraform -chdir=$TF_DIR output -raw load_balancer_arn) --query 'TargetGroups[].TargetGroupArn' --output text)
+      - test $(echo $TARGET_GROUPS | wc -w) = 2
+      - aws ecs update-service --cluster $CLUSTER --service $CLUSTER --deployment-configuration "$DEPLOYMENT_CONFIGURATION" > /dev/null
+      - for target_group in $TARGET_GROUPS; do aws elbv2 modify-target-group --target-group-arn $target_group --health-check-interval-seconds $(echo "$ROLLOUT" | jq .health_check_interval_seconds) --health-check-timeout-seconds $(echo "$ROLLOUT" | jq .health_check_timeout_seconds) --healthy-threshold-count $(echo "$ROLLOUT" | jq .healthy_threshold) --unhealthy-threshold-count $(echo "$ROLLOUT" | jq .unhealthy_threshold) > /dev/null || TARGET_GROUP_FAILED=true; aws elbv2 modify-target-group-attributes --target-group-arn $target_group --attributes Key=deregistration_delay.timeout_seconds,Value=$(echo "$ROLLOUT" | jq .deregistration_delay_seconds) > /dev/null || TARGET_GROUP_FAILED=true; done
+      - test "$TARGET_GROUP_FAILED" != "true"
+
+      # 5. Give the service the new image. Terraform waits for the rollout to finish.
       - SERVICE_CHANGING=true
       - terraform -chdir=$TF_DIR apply -auto-approve -var "app_image=$IMAGE" -var "schema_migration_image=$IMAGE"
 
-      # 5. Smoke test. CloudFront only admits the allow-listed addresses, so call
+      # 6. Smoke test. CloudFront only admits the allow-listed addresses, so call
       # the service directly with the header its web ACL accepts.
       # The Express endpoint may come with a scheme or a trailing slash, as in the cdn module.
       - SERVICE_URL=https://$(terraform -chdir=$TF_DIR output -raw service_url | sed -E 's#^https?://##; s#/$##')
