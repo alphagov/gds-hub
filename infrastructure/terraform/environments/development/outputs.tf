@@ -99,6 +99,12 @@ output "one_off_task_network_configuration" {
   sensitive   = true
 }
 
+output "rollout" {
+  description = "How fast the deploy build rolls out a new image: bake times, target group health checks and drain time. Read with terraform output -json."
+  value       = local.rollout
+  sensitive   = true
+}
+
 output "origin_verify_secret" {
   description = "Value of the X-Origin-Verify header the regional web ACL accepts. The deploy build's smoke test sends it to call the service directly."
   value       = module.cdn.origin_verify_secret

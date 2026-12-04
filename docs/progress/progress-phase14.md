@@ -1,7 +1,7 @@
 # Phase 14: CI/CD pipeline
 
-**Date:** 2026-11-30, updated 2026-12-03
-**Status:** code and documentation complete. Lint, typecheck, Vitest, Playwright, `check:no-migration-data` and `check:no-aws-identifiers` ran in the sandbox. Terraform can't run in the sandbox. On the host, the developer ran `terraform fmt`, `validate` and `plan` for this stack and the infrastructure repository's stacks, and applied the hand-over to the infrastructure repository. **Not yet run:** this repository's Plan and Deploy workflows and their CodeBuild builds. They run for the first time on this branch's pull request and merge; see [Steps to run on the host](#steps-to-run-on-the-host).
+**Date:** 2026-11-30, updated 2026-12-04
+**Status:** code and documentation complete. Lint, typecheck, Vitest, Playwright, `check:no-migration-data` and `check:no-aws-identifiers` ran in the sandbox. Terraform can't run in the sandbox. On the host, the developer ran `terraform fmt`, `validate` and `plan` for this stack and the infrastructure repository's stacks, and applied the hand-over to the infrastructure repository. **Since run:** the Deploy workflow and its CodeBuild build have deployed development, most recently by hand on 2026-12-04 with the rollout settings in [Deploys shorten the canary's waits](#decisions). The first-run checks are in [Steps to run on the host](#steps-to-run-on-the-host).
 
 ## What was built
 
@@ -25,7 +25,7 @@
 - `.github/workflows/plan.yml`, `deploy.yml`, `test.yml`
 - `.codebuild/plan.yml`, `.codebuild/deploy.yml`
 - `.codebuild/terraform.sha256`, `.terraform-version`
-- `infrastructure/terraform/environments/development/`: role ARNs from SSM, the preview secret lookup, `test_mode_editing`, new outputs (`service_image`, `schema_migration_image`, `one_off_task_network_configuration`, `origin_verify_secret`)
+- `infrastructure/terraform/environments/development/`: role ARNs from SSM, the preview secret lookup, `test_mode_editing`, the `rollout` settings, new outputs (`service_image`, `schema_migration_image`, `one_off_task_network_configuration`, `origin_verify_secret`, `rollout`)
 - `infrastructure/terraform/modules/service/`: image variables and test mode editing
 - `infrastructure/terraform/modules/edge/`: `prevent_destroy` on the web ACL association
 - `scripts/ci/`, `test/unit/ci/`, `.githooks/pre-commit`, `CODEOWNERS`
@@ -44,6 +44,7 @@
 - **Roles and the pipeline are defined in a private repository.** This repository can be open about how the service is built and run without publishing who can do what in the account, and changes to roles get their own review and approval there. It doesn't change what a deploy can do: the deploy build still runs this repository's buildspec.
 - **The two repositories share names, not values.** This stack reads role ARNs from SSM by a path built from the environment name, and the execution role reads the database secret by the prefix RDS gives the secrets it manages, because the account hosts only the Hub. So neither repository needs the other's outputs before its first apply.
 - **The deploy role can't write IAM.** It can pass the environment's existing roles to ECS (needed to register task definitions and run the migration), read IAM and read the role parameters, nothing more. It can still change ECS, ECR, EC2, RDS, WAF, CloudFront and load balancer resources, because the deploy applies the whole stack. Its EC2, RDS, ECS, ECR, load balancer, log, WAF and CloudFront actions are limited to the regions in `allowed_regions` (this region and us-east-1, which IAM uses for CloudFront and global web ACLs). Narrow it further to ECS and ECR if infrastructure changes are ever applied outside the deploy.
+- **Deploys shorten the canary's waits** (2026-12-04). Express Mode always deploys with a canary, and its strategy can't be changed. By default it waited 3 minutes after moving 5% of traffic and 3 more after moving the rest. Its target groups needed 5 health checks 30 seconds apart before a new task took traffic, and old tasks drained for 300 seconds. Development finds breakage before production would, so the deploy build's step 4 sets both waits to 1 minute, checks every 10 seconds with 2 to pass and 3 to fail, and drains for 30 seconds. The values are the `rollout` local in the environment's `main.tf`, so a production environment can choose its own. Express Mode doesn't expose these settings, so the build sets them on the ECS service (`update-service`, changing only the two waits) and on both target groups directly. The developer tried this by hand on 2026-12-04 with both waits at 0: `update-service` didn't start a deployment, the next deploy kept the values, and it was about 8 minutes faster. The waits were then set to 1 minute each, as a small buffer, so expect about 6 minutes faster. The build sets them on every deploy anyway, in case they drift. The trade-off: the canary's alarm rollback has a minute at each step instead of three, so at most it catches an obvious failure, not a slow one. Whether it can fire within a minute depends on the alarm Express Mode created (its period and evaluation periods), which hasn't been checked. The smoke test and post_build's rollback are the rest of the protection. The unhealthy threshold stays at 3, not 2, because the service has no health check grace period. The build stops before changing anything if the load balancer doesn't have exactly two target groups, so it can't change another Express service's.
 - **The smoke test calls the service directly** with the `X-Origin-Verify` header, because CloudFront only admits the allow-listed addresses, which CodeBuild isn't on.
 - **Pipeline and role changes are made in the infrastructure repository.** The deploy role can read the pipeline's CodeBuild projects but not change them, and can't change roles.
 - **Nothing in the pipeline touches the data migration bucket.** It is managed in the infrastructure repository's bootstrap, which only an administrator applies. The deploy role has no S3 access beyond the state, the plan role can read only this environment's state, and no Terraform the pipeline runs has the bucket in its state.
@@ -144,6 +145,7 @@ Things I couldn't confirm without AWS or GitHub, so look for them on the first r
 - The Terraform download matching its checksum.
 - The region limit not blocking the deploy: an `AccessDenied` on a CloudFront or WAF call would mean IAM evaluated it in another region, so add that region to `allowed_regions`.
 - The deploy role's permissions being enough for `terraform apply` and `ecs run-task` (an `AccessDenied` shows in the build logs; add what is missing in the infrastructure repository).
+- `jq` being in the CodeBuild image. Step 4 is the first to use it. Amazon Linux standard images include it.
 - The plan role reading the role parameters from SSM.
 - The OIDC subject format for this repository's trigger roles.
 

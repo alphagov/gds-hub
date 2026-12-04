@@ -17,6 +17,23 @@ locals {
   # Editing without sign-in, so editing can be tried in development. Switch it
   # off when sign-in is delivered: everyone who can reach the service can edit.
   test_mode_editing = true
+
+  # How fast the deploy build rolls out a new image (.codebuild/deploy.yml, step 4).
+  # Development finds breakage before production would, so it waits 1 minute
+  # after the canary and 1 after the full traffic shift: a short window for the
+  # canary's alarm to roll back an obvious failure. Health checks are quick and
+  # old tasks drain for 30 seconds. Express Mode's defaults are 3 and 3 minutes,
+  # 30-second checks with 5 to pass, and 300 seconds. The service has no health
+  # check grace period, so 3 failures, not 2, mark a task unhealthy.
+  rollout = {
+    canary_bake_minutes           = 1
+    bake_minutes                  = 1
+    health_check_interval_seconds = 10
+    health_check_timeout_seconds  = 5
+    healthy_threshold             = 2
+    unhealthy_threshold           = 3
+    deregistration_delay_seconds  = 30
+  }
 }
 
 module "network" {
