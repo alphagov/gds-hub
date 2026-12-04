@@ -10,8 +10,7 @@ const eslint = new ESLint();
 
 async function restrictedImportMessages(filePath: string, code: string): Promise<string[]> {
   const absolutePath = resolve(filePath);
-  const config: { rules?: Record<string, Linter.RuleEntry> } | undefined =
-    await eslint.calculateConfigForFile(absolutePath);
+  const config = await eslint.calculateConfigForFile(absolutePath);
   const rule = config?.rules?.["no-restricted-imports"];
   if (rule === undefined) return [];
 
