@@ -1,7 +1,9 @@
 name: Plan
 
-# Checks the Terraform on every pull request, then plans it against the
-# development environment's state for pull requests from this repository.
+# Checks the Terraform on every pull request that changes something in
+# .github/release-paths, then plans it against the development environment's
+# state for pull requests from this repository. Other pull requests (only
+# documentation or tests, say) skip both.
 #
 # The checks (terraform fmt and validate) run here, with no AWS access and no
 # secrets, so they run for Dependabot's and forks' pull requests too. The plan
@@ -23,8 +25,21 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # A pull request that changes nothing in .github/release-paths skips the
+  # checks and the plan. A skipped job counts as passing for a required status
+  # check, so it can still be merged. If the comparison itself fails, the checks
+  # and the plan run anyway: a failure must not skip them.
+  changes:
+    name: Changes
+    uses: ./.github/workflows/changes.yml
+    permissions:
+      contents: read
+
   checks:
     name: Terraform checks
+    needs: changes
+    # If this is skipped, so is the plan, which needs it.
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.release == 'true') }}
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 10
     permissions:

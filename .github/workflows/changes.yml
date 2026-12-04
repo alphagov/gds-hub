@@ -1,0 +1,58 @@
+name: Changes
+
+# Works out whether a pull request or a push changes anything that is released,
+# for plan.yml and deploy.yml to call. Only the paths in .github/release-paths
+# count, as that file was before the change. The result is the "release" output.
+#
+# Callers skip their jobs when it is "false", rather than filtering the workflow
+# by path: a workflow skipped by a path filter leaves its required status checks
+# pending and blocks the merge, but a skipped job counts as passing.
+#
+# It says "true" whenever it can't be sure: a manual run, and a push whose
+# previous commit can't be found. A failure to compare fails this job, so the
+# callers run their jobs anyway (their conditions check this job's result), and
+# the run shows a failure. The rules are in scripts/ci/release-changes.ts.
+
+on:
+  workflow_call:
+    outputs:
+      release:
+        description: Whether any path in .github/release-paths changed.
+        value: ${{ jobs.changes.outputs.release }}
+
+permissions: {}
+
+jobs:
+  changes:
+    name: Changes
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      release: ${{ steps.diff.outputs.release }}
+    steps:
+      # The whole history, so the merge base of a pull request is found.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: package.json
+          cache: npm
+
+      # --ignore-scripts, as in test.yml. This job has no secrets and a read-only
+      # token, like the tests.
+      - run: npm ci --ignore-scripts
+
+      # The comparison and its reasons are in scripts/ci/release-changes.ts,
+      # which test/unit/ci tests. The values come in as environment variables.
+      - name: Compare with what was there before
+        id: diff
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: npm run ci:release-changes
