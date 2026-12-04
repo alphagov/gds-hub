@@ -299,7 +299,7 @@ The phase numbers are unchanged, so Phase 8 still follows Phase 6.
 
 ### Done when
 
-- Every pull request is tested, and a pull request from this repository also runs a read-only Terraform plan in AWS, whose output isn't visible in GitHub.
+- Every pull request is tested, and a pull request from this repository that changes a path in `.github/release-paths` also runs a read-only Terraform plan in AWS, whose output isn't visible in GitHub.
 - A merge to main runs the full tests, then deploys to development automatically from AWS (CodeBuild), with no stored AWS keys.
 - A rollback to an earlier commit on main is one manual workflow run.
 
