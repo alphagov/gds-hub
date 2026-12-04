@@ -10,6 +10,9 @@ export interface EditorIdentity {
   readonly verified: boolean;
 }
 
+/** The part of a request a provider may read to tell who is editing. */
+export type IdentifiableRequest = Pick<Request, "headers">;
+
 /**
  * Decides who is editing. This is the one place editing asks "who is this?":
  * test mode answers with a fixed, unverified actor, and a provider that
@@ -22,7 +25,7 @@ export interface EditorIdentityProvider {
    * that can't tell (for example, its key server is unreachable) should
    * reject, never return an identity.
    */
-  identify(req: Request): Promise<EditorIdentity | undefined>;
+  identify(req: IdentifiableRequest): Promise<EditorIdentity | undefined>;
 }
 
 /**
