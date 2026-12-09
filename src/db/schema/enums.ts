@@ -31,6 +31,12 @@ export const pageType = pgEnum("page_type", [
 /** Saves publish straight away in the MVP. Drafts are for later. */
 export const contentStatus = pgEnum("content_status", ["draft", "published"]);
 
+/**
+ * What a person can do, lowest to highest. Only stored for now: nothing in the
+ * app checks it yet.
+ */
+export const userRole = pgEnum("user_role", ["viewer", "editor", "admin"]);
+
 export const auditAction = pgEnum("audit_action", [
   "create",
   "update",

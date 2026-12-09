@@ -79,3 +79,6 @@ override.tf.json
 /.claude
 .claude/settings.local.json
 infrastructure-plan.md
+
+# Local planning notes (never commit)
+phase7-plan.md
