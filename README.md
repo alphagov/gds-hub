@@ -154,7 +154,7 @@ The migration loads the current Hub's built HTML and YAML data files into the da
 
 - Use a separate, empty database for migrated data. The loader refuses any database that has ever been seeded, so seed data and migrated data never mix.
 - `npm run migrate:load` is a dry run unless you add `--apply`.
-- Never commit the inputs, the reports or any migrated data. `npm run check:no-migration-data` checks this before every commit and in CI.
+- Never commit the inputs, the reports or any migrated data. `npm run check:no-migration-data` checks this before every commit (install the hook once with `npm run hooks:install`) and in CI.
 
 ## Configuration
 

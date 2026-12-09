@@ -9,7 +9,7 @@ Ideas raised during phases that are out of scope for the phase that found them.
 - Set cache headers for static assets, ideally with fingerprinted file names (Phase 1, for Phase 12).
 - Check how the per-request CSP nonce works with CloudFront caching of read pages (Phase 1, for Phase 12).
 - Replace the GOV.UK crown favicons and web manifest (the `headIcons` block) with Hub icons, to match the generic header (Phase 1).
-- Copy `drizzle/` into the runtime Docker image and decide how migrations run in ECS (Phase 2, for Phase 13).
+- Copy `drizzle/` into the runtime Docker image and decide how schema migrations run in ECS (Phase 2, for Phase 13).
 - Record a "primary" business unit for a product, team or service that sits in more than one unit, for its URL and navigation parent (Phase 2, for Phase 4 or 5).
 - Check an "expected `updatedAt`" on update, so an editor can't silently overwrite a change made since they opened the form (Phase 3, for Phase 8).
 - Write `publish` and `unpublish` audit actions once pages have a draft workflow (Phase 3).
@@ -22,15 +22,15 @@ Ideas raised during phases that are out of scope for the phase that found them.
 - Render instance text fields as markdown once `src/lib/markdown.ts` exists, so links in access instructions are clickable (Phase 4).
 - Read pages refuse slugs and keys over 160 characters (the length of `pages.slug`) before querying. Other slug and key columns have no length limit, so Phase 5 should flag any longer ones, or a check constraint should match the limit (Phase 4, for Phase 5).
 - Make the database connection and statement timeouts configurable through `Config` if the defaults (5 and 10 seconds) need tuning per environment (Phase 4, for Phase 13).
-- Set up the one-off ECS task for the live migration: its task definition, a task role with read access to the frozen inputs' S3 prefixes and write access to a report prefix, and the private, versioned input bucket (now in the infrastructure repository). The scripts already read from S3 and take `--database-host` for RDS (see `docs/migration.md`) (Phase 5b, for Phase 13 or 14).
-- Review dates, owners and blog abstracts on content pages aren't migrated, because they're only in the old Hub's source front matter. Content owners set them again after migration, or an optional front matter input is added (Phase 5).
+- Set up the one-off ECS task for the live data migration: its task definition and role, and the input bucket (now in the infrastructure repository). The permissions it needs are in `docs/migration.md` (Phase 5b, for Phase 13 or 14).
+- Review dates, owners and blog abstracts on content pages aren't in the data migration, because they're only in the old Hub's source front matter. Content owners set them again after the data migration, or an optional front matter input is added (Phase 5).
 - Log the database error code (SQLSTATE, for example `42P01` or `57014`) or the driver's error name with a failed `RepositoryError`, without its message or query parameters, so a 500 caused by the database can be diagnosed from the logs (Phase 5a, for Phase 15).
 - Show a placeholder instance's extra attributes on its tool page. The migration keeps tool fields with no column of their own there (for example the technical lead), but the tool page doesn't show them yet (Phase 5a, for Phase 6 or 8).
 - Decide what happens to the current Hub's redirect pages that go to another site: drop them, or recreate them in CloudFront. They stay as manual review (Phase 5b).
 - Serve the old Hub's images and downloads once hosting them is decided. Content pages already link to them under `MIGRATION_ASSET_BASE_PATH` (Phase 5, for Phase 6).
 - Add an option to `migrate:load` to overwrite records an editor has changed, if a re-run after cut-over is ever needed. For now they are always skipped (Phase 5b).
 - Cache redirect lookups, or the redirect responses at CloudFront, if 404 traffic to old addresses turns out to be heavy (Phase 5b, for Phase 12).
-- Connect to RDS over TLS, checking its certificate (for example `sslmode=verify-full` with the RDS certificate bundle in the image), for the app and the migration task. The migration's AWS run waits for this (Phase 5b, for Phase 13).
+- Connect to RDS over TLS, checking its certificate (for example `sslmode=verify-full` with the RDS certificate bundle in the image), for the app and the data migration task. The data migration's AWS run waits for this (Phase 5b, for Phase 13).
 - Move the general parts of the project skills in `.claude/skills` into a shared kit, installed with `sbx skills add`, if other repos need them (Claude skills).
 - Add routes for `/whats-new/:slug` and `/pages/:slug`, and a `/whats-new` listing. Migrated redirects already point at them and still show page not found. They weren't in Phase 6's brief (Phase 6).
 - Render instance text fields as markdown now that `src/lib/markdown.ts` exists (Phase 6, supersedes the Phase 4 entry above).
@@ -47,7 +47,6 @@ Ideas raised during phases that are out of scope for the phase that found them.
 - Give the preview's save and continue routes their own, larger body limit. A description close to the form's 512 KiB limit grows once signed, so those two buttons answer 413 (Phase 9).
 - Let an editor change an instance's tool when it has a contract, for example by choosing the contract again. Both the preview and the save refuse this for now, because the form can't change the contract (Phase 9).
 - Show who last changed a record, from the audit log, on its edit page, once editors are verified (Phase 8, for Phase 7).
-- Add the data migration steps (sync inputs, register the task definition, run inventory, load and verify) to `docs/migration.md` (Phase 13a). There is no `docs/deployment.md`; the pipeline setup is in `docs/progress/progress-phase14.md`.
 - Make the Express load balancer internal, with a CloudFront VPC origin. The tasks then need private subnets and VPC endpoints (ECR, CloudWatch Logs, Secrets Manager, S3), because there is no NAT. Until then the regional WAF's origin header check is what stops direct use (Phase 13a, for Phase 13).
 - Rotate the CloudFront origin header without 403s: let the regional WAF accept the old and new values while CloudFront rolls out the new one (Phase 13a, for Phase 13).
 - Turn on logging for both web ACLs and CloudFront access logs, and send them to central logging. Redact the `x-origin-verify` header in the regional web ACL's logging configuration, so the origin secret isn't logged (Phase 13a, for Phase 13).
