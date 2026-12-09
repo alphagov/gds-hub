@@ -1,17 +1,19 @@
-# Migrating the current Hub
+# Hub data migration
 
 How to move the current Hub's content into the new Hub's database, locally and in AWS. Every manual step is here.
 
-The migration reads 2 inputs and nothing else:
+This is the **data migration**: the `migrate:*` scripts, which load the current Hub's content. It is not the **schema migration** (`db:generate`, `db:migrate` and the SQL in `drizzle/`), which builds the tables and is described in the [README](../README.md#database). The data migration needs the schema migrations applied first.
+
+The data migration reads 2 inputs and nothing else:
 
 - **The built HTML** (`HUB_BUILD_DIR`): the current Hub's built site
 - **The YAML data files** (`HUB_DATA_DIR`): its `data/` folder
 
 Each one can be a local folder or a prefix in an S3 bucket. The old Hub's page sources, Ruby and ERB are never used.
 
-To check the migration works, step by step and without the current Hub's files, see [migration-validation.md](migration-validation.md).
+To check the data migration works, step by step and without the current Hub's files, see [migration-validation.md](migration-validation.md).
 
-Never commit either input, or anything the migration writes. Reports go to the git-ignored `migration-reports/` folder, or to S3. `npm run check:no-migration-data` runs before every commit (install the hook once with `npm run hooks:install`) and in CI.
+Never commit either input, or anything the data migration writes. The rules for committing data, the separate database and the seeded-database refusal are in the README's [Migrating data from the current Hub](../README.md#migrating-data-from-the-current-hub). Reports go to the git-ignored `migration-reports/` folder, or to S3.
 
 ## The 3 scripts
 
@@ -56,7 +58,6 @@ Use the same options for all 3 scripts in a run, so they read the inputs the sam
 - A report folder inside this repository must be `migration-reports/` or `migration-data/`, which git ignores.
 - An S3 address must be `s3://bucket/` or `s3://bucket/prefix/`, with a valid bucket name and plain folder names: no `..`, `?`, `#`, spaces or backslashes.
 - `migrate:load` and `migrate:verify` only use a local database (`localhost`, `127.0.0.1`, `[::1]` or `db`) unless `--database-host` names the database's host. It must be exactly the host in `DATABASE_URL`. A `DATABASE_URL` with a `?host=` or `?hostaddr=` parameter is always refused.
-- `migrate:load` refuses a database that has ever had the synthetic seed in it, even for a dry run. Seed data and migrated data must never be mixed.
 
 ## Running it locally
 
@@ -69,7 +70,7 @@ Outside this repository, put:
 
 ### 2. Make an empty database for migrated data
 
-Keep migrated data in its own database, so the seeded database the e2e tests use stays as it is. With the docker compose database running:
+With the docker compose database running, create the database and apply the schema migrations:
 
 ```sh
 docker compose exec db createdb -U gdshub gdshub_migration
@@ -205,7 +206,7 @@ To agree the list:
 
 ## Cut-over checklist
 
-1. Check the migration task connects to RDS over TLS, and reads inputs only from the private input bucket.
+1. Check the data migration task connects to RDS over TLS, and reads inputs only from the private input bucket. The schema migration must already have run there.
 2. Rehearse every step on staging, and check the Phase 4 pages there.
 3. Agree the manual-review list with content owners.
 4. Freeze the current Hub: no more changes.
