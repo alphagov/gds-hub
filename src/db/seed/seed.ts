@@ -19,6 +19,7 @@ import {
   supplierTools,
   suppliers,
   tools,
+  users,
   vendors,
 } from "../schema/index.js";
 import {
@@ -32,6 +33,7 @@ import {
   seedPages,
   seedProductTeamServices,
   seedRedirects,
+  seedUsers,
   seedSuppliers,
   seedTools,
   seedVendors,
@@ -267,5 +269,8 @@ export async function seedDatabase(db: Database): Promise<void> {
 
     const redirectRows = await tx.insert(redirects).values(seedRedirects).returning();
     await audit(tx, redirects, redirectRows);
+
+    const userRows = await tx.insert(users).values(seedUsers).returning();
+    await audit(tx, users, userRows);
   });
 }

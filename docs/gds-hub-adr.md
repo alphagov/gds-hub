@@ -39,6 +39,7 @@ Because of this, the EE team has decided to re-write and modernise the Hub to en
 - Uptime monitoring: [Cloudfront alarms](https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/receiving-notifications.html) and [Route 53 Health Checks](https://docs.aws.amazon.com/Route53/latest/DeveloperGuide/health-checks-creating-values.html#health-checks-creating-values-endpoint)
 - Environment Secret Store: AWS Secrets Manager
 - Authentication: Existing Lambda@edge with Google SSO for MVP, future phase uses an IdP: DSIT Entra tenant preferred, AWS Cognito as backup
+- Roles: three roles (`viewer`, `editor`, `admin`) are stored in a `users` table in PostgreSQL, keyed on email address, with no credentials. They are not enforced in the MVP. Sign-in for every user and role checks come in a later phase
 
 ### Automated Testing
 
@@ -69,7 +70,7 @@ flowchart TD
 
 ## Editor Flow
 
-**Editing will be available to all users in MVP. Future phases will look to implement dedicated, role-based access through an IdP**
+**Editing will be available to all users in MVP. Future phases will look to implement dedicated, role-based access through an IdP, using the roles already stored in the `users` table**
 
 ```mermaid
 flowchart TD
@@ -135,8 +136,9 @@ Short- and long-term effects:
 
 ## 📝 Change Log
 
-| Date       | Author                | Change Summary      |
-| ---------- | --------------------- | ------------------- |
-| 2026-11-05 | Jacob Bishop-Townsend | Created initial ADR |
+| Date       | Author                | Change Summary                                                                          |
+| ---------- | --------------------- | --------------------------------------------------------------------------------------- |
+| 2026-11-05 | Jacob Bishop-Townsend | Created initial ADR                                                                     |
+| 2026-12-09 | GDS Hub team          | Added the `users` table and the viewer, editor and admin roles, stored but not enforced |
 
 ---

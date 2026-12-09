@@ -12,6 +12,7 @@ import type {
   redirects,
   suppliers,
   tools,
+  users,
   vendors,
 } from "../schema/index.js";
 
@@ -608,4 +609,11 @@ export const seedRedirects: Omit<Insert<typeof redirects>, Managed>[] = [
   { oldPath: "/tools/pipeline-pilot-ci/", newPath: "/tools/pipeline-pilot" },
   { oldPath: "/collaboration-tools.html", newPath: "/capabilities/team-messaging" },
   { oldPath: "/InfoSec/software-approval.html", newPath: "/policies/software-approval" },
+];
+
+/** Invented people, one in each role. Always lower case, on example.com. */
+export const seedUsers: Omit<Insert<typeof users>, Managed>[] = [
+  { email: "avery.admin@example.com", displayName: "Avery Admin", role: "admin" },
+  { email: "eden.editor@example.com", displayName: "Eden Editor", role: "editor" },
+  { email: "val.viewer@example.com", displayName: "Val Viewer", role: "viewer" },
 ];

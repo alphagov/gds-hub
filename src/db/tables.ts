@@ -18,6 +18,7 @@ import {
   supplierTools,
   suppliers,
   tools,
+  users,
   vendors,
 } from "./schema/index.js";
 
@@ -39,6 +40,7 @@ export const APP_TABLES: readonly PgTable[] = [
   businessUnitProductTeamServices,
   pages,
   redirects,
+  users,
   auditLog,
 ];
 

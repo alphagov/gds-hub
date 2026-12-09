@@ -15,6 +15,7 @@ import {
   supplierTools,
   suppliers,
   tools,
+  users,
   vendors,
 } from "../db/schema/index.js";
 import { createAuditLogRepository, type AuditLogRepository } from "./audit-log-repository.js";
@@ -89,6 +90,7 @@ export interface TransactionRepositories {
   readonly businessUnitProductTeamServices: Repository<typeof businessUnitProductTeamServices>;
   readonly pages: Repository<typeof pages>;
   readonly redirects: Repository<typeof redirects>;
+  readonly users: Repository<typeof users>;
   /** What the data migration needs to know about the database, and its lock. */
   readonly migration: MigrationRepository;
   /** Reads the audit log. Entries are only added by the writes above. */
@@ -138,6 +140,7 @@ const factories = {
   ),
   pages: createRepository(pages, "page"),
   redirects: createRepository(redirects, "redirect"),
+  users: createRepository(users, "user"),
 } as const;
 
 function createTransactionRepositories(executor: Executor): TransactionRepositories {
@@ -158,6 +161,7 @@ function createTransactionRepositories(executor: Executor): TransactionRepositor
     businessUnitProductTeamServices: factories.businessUnitProductTeamServices(executor),
     pages: factories.pages(executor),
     redirects: factories.redirects(executor),
+    users: factories.users(executor),
     migration: createMigrationRepository(executor),
     auditLog: createAuditLogRepository(executor),
     transaction<R>(work: (repositories: TransactionRepositories) => Promise<R>): Promise<R> {

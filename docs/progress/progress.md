@@ -16,6 +16,7 @@ A short summary of each completed phase. The full handover for each phase (what 
 | P13a  | AWS first deploy (Part 1)          | 2026-11-26 | Code complete, not yet run               | [progress-phase13a.md](progress-phase13a.md)                                |
 | P9    | Preview                            | 2026-11-27 | Code complete                            | [progress-phase9.md](progress-phase9.md)                                    |
 | P14   | CI/CD pipeline                     | 2026-11-30 | Terraform applied, workflows not yet run | [progress-phase14.md](progress-phase14.md)                                  |
+| P7a   | User roles in the database         | 2026-12-09 | Code written, checks to run on the host  | [progress-phase7.md](progress-phase7.md)                                    |
 
 ## Phase 0: Foundations and tooling (2026-11-04)
 
@@ -157,3 +158,11 @@ The Phase 2 schema needs two inputs from the developer. They don't exist yet. Wh
 - Rolling back is re-running an earlier Deploy run, which reuses that commit's image.
 - `test.yml` gained a Docker build job, and `npm run check:no-aws-identifiers` fails if a tracked file holds an AWS account ID in an ARN or an ECR registry address.
 - Terraform `fmt`, `validate` and `plan` pass on the host, and the hand-over is applied. The workflows run for the first time on this branch's pull request and merge. The first-run checks are in [progress-phase14.md](progress-phase14.md#steps-to-run-on-the-host).
+
+## Phase 7a: User roles in the database (2026-12-09)
+
+- A `user_role` enum (`viewer`, `editor`, `admin`) and a `users` table keyed on a lower-case email address, with an optional display name. It holds no credentials.
+- Migration `0005` only adds an enum and a table, so it works with the code that is still running during a deploy. It was written by hand, because `db:generate` can't run in the sandbox. Confirm it on the host.
+- A `users` repository, so every change is audited in the same transaction. The synthetic seed adds three example people, one in each role, and `db:reset` covers the new table.
+- Nothing reads the roles yet: sign-in for every user comes later, so there is no `requireRole`, members screen or identity change. The next steps are in `docs/backlog.md`.
+- Written without running Vitest, Playwright or `db:generate` in the sandbox. Lint and typecheck pass. See [progress-phase7.md](progress-phase7.md#steps-to-run-on-the-host).

@@ -21,6 +21,7 @@ import {
   supplierTools,
   suppliers,
   tools,
+  users,
   vendors,
 } from "../../src/db/schema/index.js";
 import { seedDatabase } from "../../src/db/seed/seed.js";
@@ -57,6 +58,7 @@ const DATA_TABLES: readonly (readonly [AuditedTableName, PgTable])[] = [
   ["supplier_tools", supplierTools],
   ["suppliers", suppliers],
   ["tools", tools],
+  ["users", users],
   ["vendors", vendors],
 ];
 
@@ -154,6 +156,7 @@ describe("a freshly migrated database", () => {
         name: "page_type",
         values: ["policy", "service_guide", "guidance", "general", "whats_new"],
       },
+      { name: "user_role", values: ["viewer", "editor", "admin"] },
     ]);
   });
 
