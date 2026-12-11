@@ -1,0 +1,134 @@
+version: 0.2
+
+# Runs in AWS (CodeBuild) for a commit on main, started by
+# .github/workflows/deploy.yml. The logs stay in AWS because the repository is
+# public. GITHUB_SHA is that commit. To roll back, re-run an earlier Deploy
+# workflow run in GitHub: it deploys the commit it ran for, reusing its image.
+# That also applies that commit's Terraform, so it would destroy a resource a
+# newer commit added. To undo an infrastructure change, roll forward instead.
+#
+# ENVIRONMENT (for example "development") comes from the workflow. TFVARS and
+# TF_BACKEND are the environment's terraform.tfvars and backend configuration.
+# They are SECRETS_MANAGER environment variables on the CodeBuild project,
+# defined in the infrastructure repository, so CodeBuild reads them from
+# Secrets Manager before the build starts and no secret name is in this one.
+#
+# The service must already exist (create_service = true in the tfvars): the
+# first deploy of a new environment is done by hand, as docs/progress/progress-phase13a.md
+# describes, except that the schema migration task gets its image from
+# terraform apply -var "schema_migration_image=<image>", not a revision
+# registered by hand (see docs/progress/progress-phase14.md).
+#
+# Values are assigned without export, so a failing command stops the build:
+# export would hide its exit status. The commands share one shell, so later
+# commands and phases still see them.
+#
+# Schema changes must be two-step. The old version keeps serving while the new
+# one starts, and after a rollback, so a migration must work with the code that
+# is still running. To drop or rename a column, release code that stops using it
+# first, then remove it in a later migration.
+#
+# The schema is migrated before the service changes. Terraform sets the schema
+# migration task's image in the first apply, the task runs, and only then does a
+# second apply give the service the new image. If the second apply or the smoke
+# test fails, post_build puts the service back on its previous image. The
+# migration stays, which two-step schema changes allow.
+
+env:
+  variables:
+    TF_IN_AUTOMATION: "true"
+    TF_INPUT: "0"
+    TF_CLI_ARGS_init: "-no-color"
+    TF_CLI_ARGS_validate: "-no-color"
+    TF_CLI_ARGS_plan: "-no-color"
+    TF_CLI_ARGS_apply: "-no-color"
+
+phases:
+  install:
+    commands:
+      # Download the release and check it against the SHA-256 in this repository,
+      # so a changed download fails the build. Nothing is trusted from the network.
+      # Where the hash comes from, and how to change it: docs/progress/progress-phase14.md.
+      - curl --silent --show-error --fail --location --output terraform.zip https://releases.hashicorp.com/terraform/$(cat .terraform-version)/terraform_$(cat .terraform-version)_linux_arm64.zip
+      - sha256sum --check .codebuild/terraform.sha256
+      - unzip -q terraform.zip terraform -d /usr/local/bin
+
+  pre_build:
+    commands:
+      - TF_DIR=infrastructure/terraform/environments/$ENVIRONMENT
+      - echo "$TFVARS" > $TF_DIR/terraform.tfvars
+      - echo "$TF_BACKEND" > $TF_DIR/backend.hcl
+      - terraform -chdir=$TF_DIR init -backend-config=backend.hcl
+      - REPOSITORY_URL=$(terraform -chdir=$TF_DIR output -raw ecr_repository_url)
+      - REPOSITORY_NAME=${REPOSITORY_URL#*/}
+      - CURRENT_IMAGE=$(terraform -chdir=$TF_DIR output -raw service_image)
+
+  build:
+    commands:
+      # 1. The image, tagged with the commit. ECR tags are immutable, so a commit
+      # that already has an image (a re-run) keeps it.
+      - aws ecr get-login-password | docker login --username AWS --password-stdin ${REPOSITORY_URL%%/*}
+      - IMAGE_DIGEST=$(aws ecr batch-get-image --repository-name $REPOSITORY_NAME --image-ids imageTag=$GITHUB_SHA --query 'images[0].imageId.imageDigest' --output text)
+      - test "$IMAGE_DIGEST" != "None" || (docker build --platform linux/arm64 --build-arg APP_VERSION=$(echo $GITHUB_SHA | cut -c1-7) --tag $REPOSITORY_URL:$GITHUB_SHA . && docker push $REPOSITORY_URL:$GITHUB_SHA)
+      - IMAGE=$REPOSITORY_URL@$(aws ecr describe-images --repository-name $REPOSITORY_NAME --image-ids imageTag=$GITHUB_SHA --query 'imageDetails[0].imageDigest' --output text)
+
+      # 2. Apply the schema migration's new image. The service keeps its current one.
+      - terraform -chdir=$TF_DIR apply -auto-approve -var "app_image=$CURRENT_IMAGE" -var "schema_migration_image=$IMAGE"
+
+      # 3. Run the schema migration, and stop here if it fails.
+      - CLUSTER=$(terraform -chdir=$TF_DIR output -raw cluster_name)
+      - TASK_ARN=$(aws ecs run-task --cluster $CLUSTER --task-definition $(terraform -chdir=$TF_DIR output -raw schema_migration_task_family) --launch-type FARGATE --network-configuration "$(terraform -chdir=$TF_DIR output -raw one_off_task_network_configuration)" --query 'tasks[0].taskArn' --output text)
+      # Each wait gives up after about 10 minutes, so allow three. The exit code
+      # check fails if the task is still running after that.
+      - for attempt in 1 2 3; do aws ecs wait tasks-stopped --cluster $CLUSTER --tasks $TASK_ARN && break; done
+      - test "$(aws ecs describe-tasks --cluster $CLUSTER --tasks $TASK_ARN --query 'tasks[0].containers[0].exitCode' --output text)" = "0"
+
+      # 4. Make the rollout fast, with the values in the environment's rollout
+      # output. Express Mode always deploys with a canary: 5% of traffic moves to
+      # the new tasks, it waits, the rest moves, and it waits again before
+      # stopping the old tasks. Its default waits, slow health checks and long
+      # drain add about ten minutes to every deploy, and these values save most
+      # of it. Express Mode doesn't expose
+      # them, so they are set on the ECS service and its target groups directly.
+      # Its own updates keep them, and setting them on every deploy puts back any
+      # that drift. Neither change starts a deployment.
+      #
+      # With 1-minute waits, the canary's alarm rollback has only a short time to
+      # act, if it fires at all, so it catches only an obvious failure. The rest of the protection is the
+      # smoke test and post_build's rollback, and development finding breakage
+      # before production would. Only the waits change: the canary percentage,
+      # circuit breaker and alarm stay as Express Mode set them.
+      #
+      # The service has the cluster's name. The load balancer serves only this
+      # service, so it has exactly two target groups, Express Mode's blue and
+      # green pair. If it ever has more, the build stops rather than change
+      # another service's.
+      - ROLLOUT=$(terraform -chdir=$TF_DIR output -json rollout)
+      - DEPLOYMENT_CONFIGURATION=$(aws ecs describe-services --cluster $CLUSTER --services $CLUSTER --query 'services[0].deploymentConfiguration' --output json | jq --compact-output --argjson rollout "$ROLLOUT" '.bakeTimeInMinutes = $rollout.bake_minutes | .canaryConfiguration.canaryBakeTimeInMinutes = $rollout.canary_bake_minutes')
+      - test "$(echo "$DEPLOYMENT_CONFIGURATION" | jq -r .strategy)" = "CANARY"
+      - TARGET_GROUPS=$(aws elbv2 describe-target-groups --load-balancer-arn $(terraform -chdir=$TF_DIR output -raw load_balancer_arn) --query 'TargetGroups[].TargetGroupArn' --output text)
+      - test $(echo $TARGET_GROUPS | wc -w) = 2
+      - aws ecs update-service --cluster $CLUSTER --service $CLUSTER --deployment-configuration "$DEPLOYMENT_CONFIGURATION" > /dev/null
+      - for target_group in $TARGET_GROUPS; do aws elbv2 modify-target-group --target-group-arn $target_group --health-check-interval-seconds $(echo "$ROLLOUT" | jq .health_check_interval_seconds) --health-check-timeout-seconds $(echo "$ROLLOUT" | jq .health_check_timeout_seconds) --healthy-threshold-count $(echo "$ROLLOUT" | jq .healthy_threshold) --unhealthy-threshold-count $(echo "$ROLLOUT" | jq .unhealthy_threshold) > /dev/null || TARGET_GROUP_FAILED=true; aws elbv2 modify-target-group-attributes --target-group-arn $target_group --attributes Key=deregistration_delay.timeout_seconds,Value=$(echo "$ROLLOUT" | jq .deregistration_delay_seconds) > /dev/null || TARGET_GROUP_FAILED=true; done
+      - test "$TARGET_GROUP_FAILED" != "true"
+
+      # 5. Give the service the new image. Terraform waits for the rollout to finish.
+      - SERVICE_CHANGING=true
+      - terraform -chdir=$TF_DIR apply -auto-approve -var "app_image=$IMAGE" -var "schema_migration_image=$IMAGE"
+
+      # 6. Smoke test. CloudFront only admits the allow-listed addresses, so call
+      # the service directly with the header its web ACL accepts.
+      # The Express endpoint may come with a scheme or a trailing slash, as in the cdn module.
+      - SERVICE_URL=https://$(terraform -chdir=$TF_DIR output -raw service_url | sed -E 's#^https?://##; s#/$##')
+      - ORIGIN_VERIFY_SECRET=$(terraform -chdir=$TF_DIR output -raw origin_verify_secret)
+      - curl --fail --silent --show-error --retry 5 --retry-all-errors --header "X-Origin-Verify:$ORIGIN_VERIFY_SECRET" $SERVICE_URL/health
+      - curl --fail --silent --show-error --retry 5 --retry-all-errors --header "X-Origin-Verify:$ORIGIN_VERIFY_SECRET" --output /dev/null $SERVICE_URL/policies
+
+  post_build:
+    commands:
+      # Runs whether or not the build phase passed, and doesn't change the result.
+      # Once the service has started changing, a failure puts it back on its
+      # previous image. Only the image is rolled back: the commit's other changes
+      # (configuration and infrastructure) were applied in step 2 and stay, so a
+      # failure they cause is fixed by rolling forward.
+      - if [ "$CODEBUILD_BUILD_SUCCEEDING" = "0" ] && [ "$SERVICE_CHANGING" = "true" ]; then echo "DEPLOY FAILED. Putting the service back on its previous image. The error is above."; terraform -chdir=$TF_DIR apply -auto-approve -var "app_image=$CURRENT_IMAGE" -var "schema_migration_image=$IMAGE"; fi

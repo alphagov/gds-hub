@@ -1,18 +1,21 @@
 name: Test
 
-# Runs on every pull request. Mark the jobs below as required status checks
-# in branch protection so a pull request can't be merged until they pass.
-# Deployment pipelines are added separately in Phase 14.
+# Runs on every pull request, and deploy.yml runs it before every deployment.
+# Mark the jobs below as required status checks in branch protection so a pull
+# request can't be merged until they pass.
 
 on:
   pull_request:
   workflow_dispatch:
+  workflow_call:
 
 permissions:
   contents: read
 
+# A newer push to a pull request cancels its older run. Runs for a deploy or by
+# hand get their own group, so a merge never cancels a deploy's tests.
 concurrency:
-  group: test-${{ github.event.pull_request.number || github.ref }}
+  group: test-${{ github.event.pull_request.number || github.run_id }}
   cancel-in-progress: true
 
 env:
@@ -23,7 +26,7 @@ env:
 jobs:
   lint:
     name: Lint and typecheck
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04-arm
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -33,7 +36,7 @@ jobs:
 
       # The Node version is read from "engines.node" in package.json, so CI
       # always matches the repo definition (and the node:<version> Docker image).
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: package.json
           cache: npm
@@ -49,6 +52,10 @@ jobs:
       # Hub. The pre-commit hook runs the same check locally.
       - run: npm run check:no-migration-data
 
+      # Fails if any file holds an AWS account ID, in an ARN or an ECR registry
+      # address. This repository is public.
+      - run: npm run check:no-aws-identifiers
+
       # Fails if src/db/schema has changed without a matching migration in
       # drizzle/. Run `npm run db:generate` and commit the result to fix it.
       - name: Check migrations match the schema
@@ -62,7 +69,7 @@ jobs:
 
   unit:
     name: Unit tests (Vitest)
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04-arm
     timeout-minutes: 10
     services:
       # Same image as docker-compose.yml. The integration tests create their
@@ -86,7 +93,7 @@ jobs:
           # Don't leave the workflow token in .git/config for later steps.
           persist-credentials: false
 
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: package.json
           cache: npm
@@ -96,7 +103,7 @@ jobs:
 
   e2e:
     name: End-to-end tests (Playwright)
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04-arm
     timeout-minutes: 20
     services:
       db:
@@ -118,7 +125,7 @@ jobs:
           # Don't leave the workflow token in .git/config for later steps.
           persist-credentials: false
 
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: package.json
           cache: npm
@@ -155,3 +162,20 @@ jobs:
           path: test-results/
           retention-days: 3
           if-no-files-found: ignore
+
+  docker:
+    name: Docker image builds
+    # An arm64 runner, because the deploy builds the image for arm64.
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # Builds without pushing, to catch a broken Dockerfile before a deploy.
+      # The deploy build in AWS makes the real image.
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          push: false

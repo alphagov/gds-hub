@@ -19,26 +19,39 @@ variable "security_group_id" {
 }
 
 variable "execution_role_arn" {
-  description = "ARN of the ECS execution role (from the iam module)."
+  description = "ARN of the ECS execution role."
   type        = string
   sensitive   = true
 }
 
 variable "infrastructure_role_arn" {
-  description = "ARN of the Express Mode infrastructure role (from the iam module)."
+  description = "ARN of the Express Mode infrastructure role."
   type        = string
   sensitive   = true
 }
 
 variable "app_task_role_arn" {
-  description = "ARN of the app's task role (from the iam module). The schema migration task uses it too."
+  description = "ARN of the app's task role. The schema migration task uses it too."
   type        = string
   sensitive   = true
 }
 
 variable "data_migration_task_role_arn" {
-  description = "ARN of the data migration task's role (from the iam module)."
+  description = "ARN of the data migration task's role."
   type        = string
+  sensitive   = true
+}
+
+variable "test_mode_editing" {
+  description = "Switch on editing in test mode (EDIT_MODE=test): anyone who can reach the service can edit, without signing in. For development only, until sign-in is delivered."
+  type        = bool
+  default     = false
+}
+
+variable "preview_signing_secret_arn" {
+  description = "ARN of the Secrets Manager secret that signs previews (PREVIEW_SIGNING_SECRET, at least 32 characters). Needed when test_mode_editing is true. The execution role must be allowed to read it."
+  type        = string
+  default     = null
   sensitive   = true
 }
 
@@ -91,9 +104,15 @@ variable "create_service" {
 }
 
 variable "app_image" {
-  description = "Image the service starts with, by digest, for example \"<repository url>@sha256:...\". Needed when create_service is true. Later deploys change the image outside Terraform."
+  description = "Image the service runs, by digest, for example \"<repository url>@sha256:...\". Needed when create_service is true. The deploy pipeline sets it on every deploy."
   type        = string
   default     = ""
+}
+
+variable "schema_migration_image" {
+  description = "Image the schema migration task runs, by digest. The deploy pipeline sets it on every deploy. Leave null for the placeholder."
+  type        = string
+  default     = null
 }
 
 variable "container_port" {

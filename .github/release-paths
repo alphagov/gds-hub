@@ -1,0 +1,36 @@
+# The paths that change what is released: the image, the infrastructure or the
+# pipelines. A pull request or push that changes none of them doesn't run the
+# plan or the deploy. Read by .github/workflows/changes.yml, which both
+# workflows call.
+#
+# One path per line: a file, or a folder and everything in it. No wildcards.
+# Blank lines and lines starting with # are ignored.
+#
+# Nothing else runs them, so add a path here when something new goes into the
+# image (a new COPY in the Dockerfile, or a new file the build reads) or when
+# the pipelines start to read it. Forgetting to means the change isn't
+# deployed: run the Deploy workflow by hand to release it.
+
+# The image: what the Dockerfile copies, and what decides the build
+src
+views
+public
+drizzle
+package.json
+package-lock.json
+tsconfig.json
+tsconfig.build.json
+Dockerfile
+.dockerignore
+
+# The infrastructure and the version of Terraform that applies it
+infrastructure
+.terraform-version
+
+# The pipelines, so a change to one runs it. test.yml isn't here: it runs on
+# every pull request already, and deploys nothing.
+.codebuild
+.github/workflows/deploy.yml
+.github/workflows/plan.yml
+.github/workflows/changes.yml
+.github/release-paths

@@ -1,13 +1,7 @@
-# Most of these become GitHub environment variables for the deploy workflow.
+# The deploy build in CodeBuild reads most of these with terraform output -raw.
 # This repository is public and CI logs are publicly downloadable, so every
-# output is marked sensitive, as in the bootstrap stack. Add sensitive = true
+# output is marked sensitive. Add sensitive = true
 # to any new output. Read values with terraform output -raw <name>.
-
-output "deploy_role_arn" {
-  description = "ARN of the role the deploy workflow assumes."
-  value       = module.deploy_role.role_arn
-  sensitive   = true
-}
 
 output "region" {
   description = "AWS region."
@@ -81,14 +75,38 @@ output "database_secret_arn" {
   sensitive   = true
 }
 
-output "migration_bucket_name" {
-  description = "Name of the data migration bucket."
-  value       = module.storage.migration_bucket_name
-  sensitive   = true
-}
-
 output "load_balancer_arn" {
   description = "ARN of the load balancer the web ACL is attached to, or null before the association exists."
   value       = module.edge.load_balancer_arn
+  sensitive   = true
+}
+
+output "service_image" {
+  description = "The image the service runs now, or null until create_service is true."
+  value       = module.service.service_image
+  sensitive   = true
+}
+
+output "schema_migration_image" {
+  description = "The image the schema migration task runs now."
+  value       = module.service.schema_migration_image
+  sensitive   = true
+}
+
+output "one_off_task_network_configuration" {
+  description = "The network configuration (AWS CLI shorthand) for running a one-off task: the schema migration."
+  value       = "awsvpcConfiguration={subnets=[${join(",", module.network.public_subnet_ids)}],securityGroups=[${module.security.tasks_security_group_id}],assignPublicIp=ENABLED}"
+  sensitive   = true
+}
+
+output "rollout" {
+  description = "How fast the deploy build rolls out a new image: bake times, target group health checks and drain time. Read with terraform output -json."
+  value       = local.rollout
+  sensitive   = true
+}
+
+output "origin_verify_secret" {
+  description = "Value of the X-Origin-Verify header the regional web ACL accepts. The deploy build's smoke test sends it to call the service directly."
+  value       = module.cdn.origin_verify_secret
   sensitive   = true
 }

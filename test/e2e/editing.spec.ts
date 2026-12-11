@@ -74,11 +74,30 @@ test("an editor changes a record and the change shows on the page", async ({ pag
   await expect(page.getByText(/created/i).first()).toBeVisible();
 
   await page.getByLabel("Description").fill("Added by an editing test.");
+  await page.getByLabel("What you changed").fill("Added a description");
   await page.getByRole("button", { name: "Save" }).click();
 
   await expect(page.getByText(/saved|updated/i).first()).toBeVisible();
   await page.goto(`/vendors/${slug}`);
   await expect(page.getByText("Added by an editing test.")).toBeVisible();
+});
+
+test("saving without changing anything says there are no changes", async ({ page }) => {
+  const { slug, name } = unique("vendor");
+  await addVendor(page, name, slug);
+  await expect(page.getByText(/created/i).first()).toBeVisible();
+  const posts: string[] = [];
+  page.on("request", (request) => {
+    if (request.method() === "POST") posts.push(request.url());
+  });
+
+  await page.getByRole("button", { name: "Save" }).click();
+
+  await expect(page.getByRole("heading", { name: "There is a problem" })).toBeVisible();
+  await expect(page.getByText("You have not made any changes.")).toBeVisible();
+  await expect(page.getByText(/was updated/i)).toHaveCount(0);
+  // With JavaScript the page says so without sending the form; without it, the server does.
+  if (test.info().project.use.javaScriptEnabled !== false) expect(posts).toEqual([]);
 });
 
 test("a draft page is saved but not shown to readers", async ({ page }) => {
@@ -102,12 +121,14 @@ test("the form shows what is wrong and keeps what you typed", async ({ page }) =
   await page.getByLabel("Slug").fill("Not A Slug");
   await page.getByLabel("Web address").fill("javascript:alert(1)");
   await page.getByLabel("Description").fill("Words that must survive.");
+  await page.getByLabel("What you changed").fill("Added a new vendor");
   await page.getByRole("button", { name: "Save" }).click();
 
   await expect(page.getByRole("heading", { name: "There is a problem" })).toBeVisible();
   await expect(page.getByRole("link", { name: /slug/i }).first()).toBeVisible();
   await expect(page.getByLabel("Slug")).toHaveValue("Not A Slug");
   await expect(page.getByLabel("Description")).toHaveValue("Words that must survive.");
+  await expect(page.getByLabel("What you changed")).toHaveValue("Added a new vendor");
   await expect(page.getByText(WARNING).first()).toBeVisible();
 });
 

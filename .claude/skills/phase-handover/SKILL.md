@@ -1,6 +1,6 @@
 ---
 name: phase-handover
-description: Pick up or hand over a build phase of the Hub rewrite. Use when starting a phase (or its part b), and when a phase's checks are green and it is ready to close, before the security scan and commit.
+description: Pick up or hand over a build phase of the Hub rewrite. Use when starting a phase (or its part b), and when a phase's checks are green and it is ready to close, before the security scan and commit message.
 ---
 
 # Phase handover
@@ -34,7 +34,7 @@ Start only when `npm run lint && npm run typecheck && npm test && npm run test:e
 
 2. Add a row to the summary table in `docs/progress/progress.md` and a `## Phase <N>: <name> (<date>)` section of three to eight bullets, linking to the phase file.
 3. Check each **Done when** item in `docs/build-plan.md` against what was built. If one is unmet, say so in Status and Follow-ups.
-4. Hand over to the `security-scan` skill, then `pre-commit-review`, then commit locally.
+4. Hand over to the `security-scan` skill, then `pre-commit-review`, then write the commit message. Never commit.
 
 Done when: every **Done when** item is marked met or explained, every heading above is filled, and `progress.md` links to the phase file.
 

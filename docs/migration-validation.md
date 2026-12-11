@@ -1,14 +1,14 @@
-# Checking the migration yourself
+# Checking the Hub data migration yourself
 
-A step-by-step guide for anyone reviewing the Phase 5 migration: the inventory, the loader, redirects and verify. It takes about 30 minutes.
+A step-by-step guide for anyone reviewing the Phase 5 Hub data migration: the inventory, the loader, redirects and verify. It takes about 30 minutes. It covers the `migrate:*` scripts, not the database schema migrations (`db:migrate`), which are only used here to set up the throwaway databases.
 
 You don't need the current Hub's files. [Part 3](#3-run-the-migration-on-the-synthetic-fixtures) runs everything end to end on the synthetic fixtures in this repository, and gives the exact results to expect. [Part 6](#6-optional-run-it-on-the-real-hub) is for people who have a copy of the current Hub's inputs.
 
-[`migration.md`](migration.md) is the reference for every option, and for running the migration in AWS. This guide covers checking it works.
+[`migration.md`](migration.md) is the reference for every option, and running the data migration in AWS. This guide covers checking it works.
 
 ## Ground rules
 
-- **Never commit the current Hub's files**, a report from a run on them, or a database dump. `npm run check:no-migration-data` checks for these. Run `npm run hooks:install` once, so it also runs before every commit.
+- **Follow the no-commit rules in the README's [Migrating data from the current Hub](../README.md#migrating-data-from-the-current-hub).**
 - **Everything here uses throwaway databases** in the docker compose Postgres. Your usual seeded database, which the e2e tests use, isn't touched.
 - **When you report back, send counts, codes and keys only.** Never send content from the current Hub. The fixtures are invented, so anything from them is fine to share.
 
@@ -29,7 +29,7 @@ npm run db:reset && npm run test:e2e
 npm run check:no-migration-data
 ```
 
-`db:reset` migrates and reseeds your usual database, which the e2e tests need. If it fails because the database has migrated data in it, you pointed `.env` at a migration database. See [Troubleshooting](#7-troubleshooting).
+`db:reset` applies the schema migrations and reseeds your usual database, which the e2e tests need. If it fails because the database has migrated data in it, you pointed `.env` at a migration database. See [Troubleshooting](#7-troubleshooting).
 
 ## 2. Set up
 
@@ -48,6 +48,8 @@ export DB_PORT=5432   # or your DB_HOST_PORT
 If your `.env` sets any `HUB_` or `MIGRATION_` settings, comment them out while you use the fixtures. The scripts read them, and a content selector or strip-list meant for the real Hub changes the fixture results. Command-line options override `.env`, but only the options you give.
 
 ### Make a database for the fixtures
+
+Create it and apply the schema migrations, as in [step 2 of `migration.md`](migration.md#2-make-an-empty-database-for-migrated-data):
 
 ```sh
 docker compose exec db createdb -U gdshub gdshub_fixtures
@@ -341,7 +343,7 @@ npm run migrate:inventory -- --data s3://<bucket>/fixtures/hub-data/ --build s3:
 
 Only if you have a copy of the current Hub's built site and `data/` folder. Ask the developer for it. Keep it outside this repository, and delete it when you've finished.
 
-1. Make a separate database, as in [part 2](#make-a-database-for-the-fixtures), called `gdshub_migration`.
+1. Make a separate database called `gdshub_migration`, as in [part 2](#make-a-database-for-the-fixtures).
 2. Follow [Running it locally](migration.md#running-it-locally) in `migration.md`, with your folders and the current Hub's address in `--site-origin`. Use full paths, or paths starting with `~/`.
 3. Check the same things as in part 3:
    - **The inventory:** every kind of input passes.
@@ -354,20 +356,20 @@ The reports from this run name the current Hub's pages and keys. Keep them in `m
 
 ## 7. Troubleshooting
 
-| What you see                                                                                          | What to do                                                                                                                                                                    |
-| ----------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `error TS5112: tsconfig.json is present but will not be loaded if files are specified on commandline` | Something followed `npm run typecheck` on the same line, and `tsc` took it as file names. Run each command on its own, or join them with `&&`                                 |
-| `HUB_DATA_DIR (or --data) does not exist: no folder at …`                                             | The path it tried is in the message. Use a full path, or one starting with `~/`. A relative path is read from the repository root                                             |
-| `HUB_DATA_DIR (or --data) is not set`, although you gave `--data`                                     | Put `--` between the script name and its options: `npm run migrate:load -- --data …`. Without it, npm keeps the options for itself                                            |
-| The load is refused with reason `seeded_database`                                                     | `DATABASE_URL` points at your seeded database. Put the migration database's URL in front of the command                                                                       |
-| The load is refused with reason `plan_failed`                                                         | The inventory has validation issues. Run `migrate:inventory` and read its report. On the fixtures, check `.env` has no `HUB_` or `MIGRATION_` settings                        |
-| The load is refused with reason `run_in_progress`                                                     | Another load is running against the same database. Wait for it to finish                                                                                                      |
-| Exit code 2, mentioning `--database-host`                                                             | `DATABASE_URL` isn't a local database. Check the host and port                                                                                                                |
-| Can't connect to the database                                                                         | Check `docker compose up -d db` is running, and that the port in your URL is your `DB_HOST_PORT`, not another Postgres on 5432                                                |
-| The fixture counts are different from this guide                                                      | Check `.env` has no `HUB_` or `MIGRATION_` settings, and that you used the `fixtures` function                                                                                |
-| `db:reset` refuses, saying the database has imported data                                             | It's refusing to drop migrated data, which is right. `.env` probably points at a migration database. Point it back at your usual one, or drop the migration database (part 8) |
-| `npm run dev` shows the seed data, not the migrated data                                              | `npm run dev` doesn't read `.env`. Put `DATABASE_URL=…` in front of it                                                                                                        |
-| A page at `/whats-new/…` or `/pages/…` shows page not found                                           | Expected: those routes aren't built yet (see `docs/backlog.md`). Policies and guidance render at `/policies/…` and `/guidance/…`                                              |
+| What you see                                                                                          | What to do                                                                                                                                                          |
+| ----------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `error TS5112: tsconfig.json is present but will not be loaded if files are specified on commandline` | Something followed `npm run typecheck` on the same line, and `tsc` took it as file names. Run each command on its own, or join them with `&&`                       |
+| `HUB_DATA_DIR (or --data) does not exist: no folder at …`                                             | The path it tried is in the message. Use a full path, or one starting with `~/`. A relative path is read from the repository root                                   |
+| `HUB_DATA_DIR (or --data) is not set`, although you gave `--data`                                     | Put `--` between the script name and its options: `npm run migrate:load -- --data …`. Without it, npm keeps the options for itself                                  |
+| The load is refused with reason `seeded_database`                                                     | `DATABASE_URL` points at your seeded database. Put the migration database's URL in front of the command                                                             |
+| The load is refused with reason `plan_failed`                                                         | The inventory has validation issues. Run `migrate:inventory` and read its report. On the fixtures, check `.env` has no `HUB_` or `MIGRATION_` settings              |
+| The load is refused with reason `run_in_progress`                                                     | Another load is running against the same database. Wait for it to finish                                                                                            |
+| Exit code 2, mentioning `--database-host`                                                             | `DATABASE_URL` isn't a local database. Check the host and port                                                                                                      |
+| Can't connect to the database                                                                         | Check `docker compose up -d db` is running, and that the port in your URL is your `DB_HOST_PORT`, not another Postgres on 5432                                      |
+| The fixture counts are different from this guide                                                      | Check `.env` has no `HUB_` or `MIGRATION_` settings, and that you used the `fixtures` function                                                                      |
+| `db:reset` refuses, saying the database has imported data                                             | `.env` probably points at a migration database. Point it back at your usual one, or drop the migration database (part 8). The README's Troubleshooting has the rest |
+| `npm run dev` shows the seed data, not the migrated data                                              | `npm run dev` doesn't read `.env`. Put `DATABASE_URL=…` in front of it                                                                                              |
+| A page at `/whats-new/…` or `/pages/…` shows page not found                                           | Expected: those routes aren't built yet (see `docs/backlog.md`). Policies and guidance render at `/policies/…` and `/guidance/…`                                    |
 
 ## 8. Clean up
 
@@ -379,8 +381,6 @@ unset FIXTURES_DB DB_PORT
 ```
 
 Then uncomment any `.env` settings you commented out in part 2.
-
-`db:reset` refuses databases with migrated data in them, to protect real data, so dropping them is the way to start again.
 
 ## 9. What to look at in the code
 

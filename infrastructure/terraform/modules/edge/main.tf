@@ -73,4 +73,13 @@ resource "aws_wafv2_web_acl_association" "this" {
 
   resource_arn = local.alb_arn
   web_acl_arn  = aws_wafv2_web_acl.this.arn
+
+  # Replacing the association leaves the load balancer without the web ACL
+  # until it is recreated, so a plan that would do that fails instead. Any
+  # change to the service defers the tag lookup to apply, which forces a
+  # replacement, so set alb_arn once the load balancer exists. To remove the
+  # association on purpose, take this out first.
+  lifecycle {
+    prevent_destroy = true
+  }
 }

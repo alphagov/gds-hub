@@ -2,11 +2,14 @@
   The form for adding a record or changing one. Every field's component and
   parameters come from the presenter. It posts normally, so it works without
   JavaScript. updatedAt says when the record was loaded, so a save is refused
-  if someone else has changed it since.
+  if someone else has changed it since. With JavaScript, saving a record
+  unchanged shows page.noChanges instead of posting; without it, the server
+  says the same.
 #}
 {% extends "layouts/catalogue.njk" %}
 {% from "govuk/components/button/macro.njk" import govukButton %}
 {% from "govuk/components/checkboxes/macro.njk" import govukCheckboxes %}
+{% from "govuk/components/error-summary/macro.njk" import govukErrorSummary %}
 {% from "govuk/components/input/macro.njk" import govukInput %}
 {% from "govuk/components/select/macro.njk" import govukSelect %}
 {% from "govuk/components/summary-list/macro.njk" import govukSummaryList %}
@@ -15,6 +18,15 @@
 
 {% block heading %}
   {{ errorSummary(page.errors) }}
+  {% if page.noChanges %}
+    <div class="app-no-changes" hidden>
+      {{ govukErrorSummary({
+        titleText: "There is a problem",
+        errorList: [{ text: page.noChanges }],
+        disableAutoFocus: true
+      }) }}
+    </div>
+  {% endif %}
   {{ successBanner(page.success) }}
   {{ super() }}
   {% if page.latest %}
@@ -29,7 +41,7 @@
         {{ govukSummaryList({ rows: [page.slug] }) }}
       {% endif %}
 
-      <form method="post" action="{{ page.action }}" novalidate>
+      <form method="post" action="{{ page.action }}" novalidate{% if page.noChanges %} data-app-check-changes{% endif %}>
         {% if page.updatedAt %}
           <input type="hidden" name="updatedAt" value="{{ page.updatedAt }}">
         {% endif %}
@@ -46,8 +58,16 @@
           {% endif %}
         {% endfor %}
 
+        {{ govukInput(page.changeSummary.params) }}
+
         <div class="govuk-button-group">
           {{ govukButton({ text: "Save", preventDoubleClick: true }) }}
+          {{ govukButton({
+            text: "Preview",
+            classes: "govuk-button--secondary",
+            preventDoubleClick: true,
+            attributes: { formaction: page.previewAction }
+          }) }}
           <a class="govuk-link" href="{{ page.cancel.href }}">{{ page.cancel.text }}</a>
         </div>
       </form>

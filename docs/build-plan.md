@@ -18,7 +18,7 @@ This file drives the build. Claude Code works on **one phase per session**.
 - Only touch the files the phase needs. Put out-of-scope ideas in `docs/backlog.md`.
 - Write tests first where practical. Name tests after the behaviour they check, never after requirement IDs.
 - Playwright tests cover user-facing behaviour only. Vitest covers functions and modules.
-- Every pull request runs `.github/workflows/test.yml` (lint, typecheck, Vitest, Playwright) and must pass before merging. If a phase adds a check, a service or a browser, update the workflow in the same phase.
+- If a phase adds a check, a service or a browser, update `.github/workflows/test.yml` in the same phase (what it runs is in the README).
 - Finish in the order set in `CLAUDE.md` (Working agreement): green checks, `phase-handover`, `security-scan`, `pre-commit-review`, local commit.
 
 ## MVP scope at a glance
@@ -59,10 +59,10 @@ These are for planning only. Never put them in test names, test descriptions or 
 | ----- | --------------------------------------- | ----------------------- | ----------------------------- |
 | P0    | Foundations and tooling                 | PP6                     | none                          |
 | P1    | GOV.UK shell and server-side rendering  | R13, R16, PP1, PP4      | P0                            |
-| P2    | Schema, migrations and seed             | R08, R14                | P0                            |
+| P2    | Schema, schema migrations and seed      | R08, R14                | P0                            |
 | P3    | Repositories and audit service          | R02, R03, C03           | P2                            |
 | P4    | Read journeys                           | R01, PP1                | P1, P3                        |
-| P5    | Data migration from the current Hub     | All existing content    | P2, P3, P4                    |
+| P5    | Hub data migration                      | All existing content    | P2, P3, P4                    |
 | P6    | Content pages                           | R04, R05, R09, PP4      | P4, P5                        |
 | P8    | Web editing                             | R06, R07, R15, C03      | P6                            |
 | P9    | Preview                                 | R10                     | P8                            |
@@ -108,9 +108,9 @@ The phase numbers are unchanged, so Phase 8 still follows Phase 6.
 
 ---
 
-## Phase 2: Schema, migrations and seed
+## Phase 2: Schema, schema migrations and seed
 
-**Goal:** the data model in Drizzle, with migrations, search columns and synthetic seed data.
+**Goal:** the data model in Drizzle, with schema migrations, search columns and synthetic seed data.
 **Out of scope:** repositories, routes, audit logic, importing real content.
 
 ### Done when
@@ -151,11 +151,11 @@ The phase numbers are unchanged, so Phase 8 still follows Phase 6.
 
 ---
 
-## Phase 5: Data migration from the current Hub
+## Phase 5: Hub data migration
 
-**Goal:** repeatable tooling that moves all current Hub content into PostgreSQL early. It reads two inputs, the built HTML and the YAML data files, is tested separately for each kind of input (content pages, YAML data, listings, redirects) and **never commits migrated data**.
+**Goal:** repeatable tooling (the `migrate:*` scripts, not the database schema migrations) that moves all current Hub content into PostgreSQL early. It reads two inputs, the built HTML and the YAML data files, is tested separately for each kind of input (content pages, YAML data, listings, redirects) and **never commits migrated data**.
 **Sandbox boundary:** Claude Code has no access to the real Hub source or built HTML. It builds and tests against synthetic fixtures only. You run everything against real content yourself, after the session.
-**Out of scope:** changing content during migration; hosting images and downloads (listed in the report and decided separately).
+**Out of scope:** changing content during the data migration; hosting images and downloads (listed in the report and decided separately).
 
 ### Done when
 
@@ -276,8 +276,8 @@ The phase numbers are unchanged, so Phase 8 still follows Phase 6.
 
 ## Phase 13a: Running the app on AWS (development)
 
-**Goal:** the app runs in the development AWS account on ECS Express Mode behind CloudFront, connected to RDS over verified TLS, with the schema migrated by a one-off task.
-**Out of scope:** the deploy workflow and the data migration run (Part 2), pre-prod and prod, Lambda@Edge, a custom domain, and making the load balancer internal.
+**Goal:** the app runs in the development AWS account on ECS Express Mode behind CloudFront, connected to RDS over verified TLS, with the database schema migrated by a one-off task.
+**Out of scope:** the deploy workflow and the Hub data migration run (Part 2), pre-prod and prod, Lambda@Edge, a custom domain, and making the load balancer internal.
 
 ### Done when
 
@@ -293,15 +293,17 @@ The phase numbers are unchanged, so Phase 8 still follows Phase 6.
 
 ## Phase 14: CI/CD pipeline
 
-**Goal:** merges deploy to pre-prod, then to prod after approval. Pull requests are already tested by `.github/workflows/test.yml` (added after Phase 0); this phase builds on it rather than replacing it.
-**Out of scope:** per-PR preview environments.
+**Goal:** merges to main automatically deploy. Pull requests are already tested by `.github/workflows/test.yml` (added after Phase 0); this phase builds on it rather than replacing it.
+**Out of scope:** per-PR preview environments, and production (there is only a development environment so far).
+**Note:** the account bootstrap, the IAM roles and the CodeBuild pipeline are managed in a separate private infrastructure repository. This repository keeps the service infrastructure, the buildspecs and the workflows that start builds.
 
 ### Done when
 
-- A merge deploys to pre-prod automatically.
-- Prod needs approval and uses the same image digest.
+- Every pull request is tested, and a pull request from this repository that changes a path in `.github/release-paths` also runs a read-only Terraform plan in AWS, whose output isn't visible in GitHub.
+- A merge to main runs the full tests, then deploys to development automatically from AWS (CodeBuild), with no stored AWS keys.
+- A rollback to an earlier commit on main is one manual workflow run.
 
-**Handover:** workflow names, required secrets and variables, rollback steps.
+**Handover:** workflow names, required secrets and variables, one-off setup, rollback steps.
 
 ---
 

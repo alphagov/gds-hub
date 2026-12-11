@@ -1,10 +1,7 @@
-# The bucket and region are not committed. Pass them to terraform init:
+# The bucket and region are not committed. Pass them to terraform init from the
+# git-ignored backend.hcl (see backend.hcl.example):
 #
-#   terraform init \
-#     -backend-config="bucket=<state bucket name>" \
-#     -backend-config="region=<state bucket region>"
-#
-# Both are outputs of the bootstrap stack.
+#   terraform init -backend-config=backend.hcl
 terraform {
   backend "s3" {
     key          = "environments/development/terraform.tfstate"

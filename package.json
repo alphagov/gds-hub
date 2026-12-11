@@ -25,10 +25,12 @@
     "migrate:load": "node --env-file-if-exists=.env --import tsx src/migration/scripts/load.ts",
     "migrate:verify": "node --env-file-if-exists=.env --import tsx src/migration/scripts/verify.ts",
     "check:no-migration-data": "node --import tsx src/migration/scripts/check-no-migration-data.ts",
+    "check:no-aws-identifiers": "node --import tsx scripts/ci/check-no-aws-identifiers.ts",
+    "ci:release-changes": "node --import tsx scripts/ci/check-release-changes.ts",
     "hooks:install": "git config core.hooksPath .githooks"
   },
   "dependencies": {
-    "@aws-sdk/client-s3": "^3.1167.0",
+    "@aws-sdk/client-s3": "^3.1184.0",
     "cheerio": "^1.2.0",
     "compression": "^1.8.2",
     "drizzle-orm": "^0.45.4",
@@ -44,21 +46,21 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
-    "@axe-core/playwright": "^4.14.0",
+    "@axe-core/playwright": "^4.14.1",
     "@playwright/test": "^1.65.1",
     "@types/compression": "^1.8.1",
     "@types/express": "^5.0.6",
-    "@types/node": "^24.19.2",
+    "@types/node": "^24.19.4",
     "@types/nunjucks": "^3.2.6",
     "@types/pg": "^8.23.1",
     "@types/sanitize-html": "^2.16.2",
     "@types/turndown": "^5.0.6",
     "drizzle-kit": "^0.31.11",
     "eslint": "^10.14.0",
-    "prettier": "^3.9.10",
+    "prettier": "^3.10.2",
     "tsx": "^4.23.15",
     "typescript": "^6.0.3",
     "typescript-eslint": "^8.72.1",
-    "vitest": "^5.1.0"
+    "vitest": "^5.1.2"
   }
 }

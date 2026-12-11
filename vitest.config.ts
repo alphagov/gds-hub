@@ -20,5 +20,6 @@ export default defineConfig({
     environment: "node",
     hookTimeout: 60_000,
     env: url ? { DATABASE_URL: url } : {},
+    isolate: false,
   },
 });

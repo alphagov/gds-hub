@@ -227,6 +227,43 @@ describe("updating", () => {
     expect(entries.map((entry) => entry.action).sort()).toEqual(["create", "update"]);
   });
 
+  it("keeps the editor's summary of each change in its audit entry", async () => {
+    const created = await service.create(
+      "vendors",
+      {
+        slug: "summarised",
+        name: "Summarised",
+        description: null,
+        url: null,
+        supportContact: null,
+        dataProtectionContact: null,
+      },
+      person,
+      "Added the supplier",
+    );
+
+    await service.update(
+      "vendors",
+      created.id,
+      {
+        name: "Summarised again",
+        description: null,
+        url: null,
+        supportContact: null,
+        dataProtectionContact: null,
+      },
+      person,
+      created.updatedAt,
+      "Renamed it",
+    );
+
+    const entries = await auditFor("vendor", created.id);
+    const summaries = Object.fromEntries(
+      entries.map((entry) => [entry.action, entry.changeSummary]),
+    );
+    expect(summaries).toEqual({ create: "Added the supplier", update: "Renamed it" });
+  });
+
   it("refuses a change made from an out-of-date form, and writes nothing", async () => {
     const created = await service.create(
       "vendors",

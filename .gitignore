@@ -64,6 +64,7 @@ Thumbs.db
 *.tfstate.*
 *.tfvars
 !*.tfvars.example
+backend.hcl
 crash.log
 crash.*.log
 *.tfvars.json
@@ -77,5 +78,7 @@ override.tf.json
 # Claude
 /.claude
 .claude/settings.local.json
-infrastructure/terraform/bootstrap/backend.tf.off
 infrastructure-plan.md
+
+# Local planning notes (never commit)
+phase7-plan.md

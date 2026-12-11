@@ -46,7 +46,6 @@ updates:
 
   - package-ecosystem: "terraform"
     directories:
-      - "/infrastructure/terraform/bootstrap"
       - "/infrastructure/terraform/environments/*"
       - "/infrastructure/terraform/modules/*"
     schedule:

@@ -9,6 +9,7 @@ import {
   engineeringOrBusinessTool,
   migrationStatus,
   pageType,
+  userRole,
 } from "./schema/index.js";
 import { SEED_ACTOR } from "./seed/seed-data.js";
 import { APP_RELATION_NAMES, APP_TABLES, APP_VIEW_NAMES, firstNonEmptyTable } from "./tables.js";
@@ -30,6 +31,7 @@ const APP_ENUM_NAMES: readonly string[] = [
   engineeringOrBusinessTool,
   migrationStatus,
   pageType,
+  userRole,
 ].map((appEnum) => appEnum.enumName);
 
 /** SQLSTATE when DROP ... RESTRICT refuses because something else depends on the object. */

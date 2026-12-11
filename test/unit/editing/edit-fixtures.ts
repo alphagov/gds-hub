@@ -20,6 +20,7 @@ export interface RecordedWrite {
   readonly values?: EditValues;
   readonly actor: Actor;
   readonly expectedUpdatedAt?: Date;
+  readonly changeSummary?: string | undefined;
 }
 
 export interface FakeEditService extends EditService {
@@ -95,12 +96,20 @@ export function fakeEditService(overrides: Partial<EditService> = {}): FakeEditS
         vendorId: [{ value: "3", text: "Compass Co" }],
         toolId: [{ value: "2", text: "Atlas Maker" }],
       }),
-    create: (entity, values, actor) => {
-      writes.push({ operation: "create", entity, values, actor });
+    create: (entity, values, actor, changeSummary) => {
+      writes.push({ operation: "create", entity, values, actor, changeSummary });
       return Promise.resolve({ id: 9, title: "New record", updatedAt: CHANGED_AT });
     },
-    update: (entity, id, values, actor, expectedUpdatedAt) => {
-      writes.push({ operation: "update", entity, id, values, actor, expectedUpdatedAt });
+    update: (entity, id, values, actor, expectedUpdatedAt, changeSummary) => {
+      writes.push({
+        operation: "update",
+        entity,
+        id,
+        values,
+        actor,
+        expectedUpdatedAt,
+        changeSummary,
+      });
       return Promise.resolve({ id, title: "Updated record", updatedAt: CHANGED_AT });
     },
     remove: (entity, id, actor, expectedUpdatedAt) => {
