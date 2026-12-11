@@ -1,0 +1,66 @@
+{#
+  Everyone in `users`, with links to change their role or remove them, and a
+  form to add someone. Only admins reach it. It works without JavaScript.
+#}
+{% extends "layouts/catalogue.njk" %}
+{% from "govuk/components/button/macro.njk" import govukButton %}
+{% from "govuk/components/input/macro.njk" import govukInput %}
+{% from "govuk/components/radios/macro.njk" import govukRadios %}
+{% from "govuk/components/table/macro.njk" import govukTable %}
+{% from "govuk/components/tag/macro.njk" import govukTag %}
+{% from "partials/edit-notices.njk" import errorSummary, successBanner %}
+
+{% block heading %}
+  {{ errorSummary(page.errors) }}
+  {{ successBanner(page.success) }}
+  {{ super() }}
+{% endblock %}
+
+{% block lead %}
+  <p class="govuk-body-l">{{ page.description }}</p>
+{% endblock %}
+
+{% block body %}
+  {% if page.members | length %}
+    {% set rows = [] %}
+    {% for member in page.members %}
+      {% set email %}{{ member.email }}{% if member.isYou %} {{ govukTag({ text: "You", classes: "govuk-tag--grey" }) }}{% endif %}{% endset %}
+      {% set actions %}
+        <a class="govuk-link govuk-!-margin-right-3" href="{{ member.changeRole.href }}">{{ member.changeRole.text }}<span class="govuk-visually-hidden"> for {{ member.email }}</span></a>
+        <a class="govuk-link" href="{{ member.remove.href }}">{{ member.remove.text }}<span class="govuk-visually-hidden"> {{ member.email }}</span></a>
+      {% endset %}
+      {% set rows = (rows.push([
+        { html: email },
+        { text: member.name },
+        { text: member.role },
+        { html: actions }
+      ]), rows) %}
+    {% endfor %}
+    {{ govukTable({
+      caption: "Members",
+      captionClasses: "govuk-visually-hidden",
+      firstCellIsHeader: true,
+      head: [
+        { text: "Email address" },
+        { text: "Name" },
+        { text: "Role" },
+        { html: '<span class="govuk-visually-hidden">Actions</span>' }
+      ],
+      rows: rows
+    }) }}
+  {% else %}
+    <p class="govuk-body">{{ page.emptyText }}</p>
+  {% endif %}
+
+  <div class="govuk-grid-row">
+    <div class="govuk-grid-column-two-thirds">
+      <h2 class="govuk-heading-m">Add a member</h2>
+      <form method="post" action="{{ page.action }}" novalidate>
+        {{ govukInput(page.email) }}
+        {{ govukInput(page.name) }}
+        {{ govukRadios(page.role) }}
+        {{ govukButton({ text: "Add member", preventDoubleClick: true }) }}
+      </form>
+    </div>
+  </div>
+{% endblock %}

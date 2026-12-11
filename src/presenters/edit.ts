@@ -21,13 +21,16 @@ import type {
   EditListViewModel,
   ErrorSummaryItem,
 } from "../view-models.js";
-import { EDIT_PATH } from "../site-map.js";
+import { EDIT_PATH, MEMBERS_PATH } from "../site-map.js";
 import { HOME_BREADCRUMB } from "./format.js";
 
 // Builds the view models for the editing pages. Every value is plain text for
 // the templates to escape.
 
 export { EDIT_PATH };
+
+/** The link to the members page, shown to admins on the editing index. */
+export const MANAGE_MEMBERS_LINK = { text: "Manage members", href: MEMBERS_PATH } as const;
 
 export const editPaths = {
   list: (key: EditEntityKey) => `${EDIT_PATH}/${key}`,
@@ -72,11 +75,14 @@ function successMessage(entity: EditEntity, result: SavedResult | undefined): st
   return result === undefined ? null : `The ${entity.singular} was ${result}.`;
 }
 
-export function presentEditIndex(): EditIndexViewModel {
+export function presentEditIndex(
+  options: { readonly manageMembers?: boolean } = {},
+): EditIndexViewModel {
   return {
     title: "Edit the Hub",
     breadcrumbs: [HOME_BREADCRUMB],
     description: "Choose the kind of record to add or change.",
+    manageMembers: options.manageMembers === true ? MANAGE_MEMBERS_LINK : null,
     items: EDIT_ENTITY_KEYS.map((key) => ({
       text: EDIT_ENTITIES[key].plural,
       href: editPaths.list(key),

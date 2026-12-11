@@ -1,0 +1,24 @@
+{# Changes one member's role. #}
+{% extends "layouts/catalogue.njk" %}
+{% from "govuk/components/button/macro.njk" import govukButton %}
+{% from "govuk/components/radios/macro.njk" import govukRadios %}
+{% from "partials/edit-notices.njk" import errorSummary %}
+
+{% block heading %}
+  {{ errorSummary(page.errors) }}
+  {{ super() }}
+{% endblock %}
+
+{% block body %}
+  <div class="govuk-grid-row">
+    <div class="govuk-grid-column-two-thirds">
+      <form method="post" action="{{ page.action }}" novalidate>
+        {{ govukRadios(page.role) }}
+        <div class="govuk-button-group">
+          {{ govukButton({ text: "Change role", preventDoubleClick: true }) }}
+          <a class="govuk-link" href="{{ page.cancel.href }}">{{ page.cancel.text }}</a>
+        </div>
+      </form>
+    </div>
+  </div>
+{% endblock %}

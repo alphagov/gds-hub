@@ -29,7 +29,7 @@ const migratedBaseURL = `http://localhost:${MIGRATED_PORT}`;
 const MIGRATED_SPECS = /migrated-.*\.spec\.ts/;
 
 // A third app with sign-in switched on (EDIT_MODE=jwt), for the tests of who
-// can edit, on its own seeded database (see
+// can edit and manage members, on its own seeded database (see
 // test/e2e/support/serve-signed-in.ts). Its tokens are signed with a key pair
 // made for this run (see test/e2e/support/tokens.ts).
 const SIGNED_IN_PORT = Number(process.env.E2E_SIGNED_IN_PORT ?? 3102);

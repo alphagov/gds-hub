@@ -272,6 +272,8 @@ export interface ContentPageViewModel extends PageViewModel {
 /** The kinds of record, each with a link and a line saying what it holds. */
 export interface EditIndexViewModel extends ListingViewModel {
   readonly description: string;
+  /** The link to manage who can edit. Only for admins. */
+  readonly manageMembers: LinkItem | null;
 }
 
 /** A kind of record's list, with a link to add one. */
@@ -340,6 +342,50 @@ export interface EditDeleteViewModel extends CataloguePageViewModel {
   readonly cancel: LinkItem;
 }
 
+/** One person on the members page. */
+export interface MemberRowViewModel {
+  readonly email: string;
+  /** Their name, or "Not recorded". */
+  readonly name: string;
+  readonly role: string;
+  /** True for the admin looking at the page. */
+  readonly isYou: boolean;
+  readonly changeRole: LinkItem;
+  readonly remove: LinkItem;
+}
+
+/** The members page: everyone who can edit or manage the Hub, and a form to add someone. */
+export interface MembersViewModel extends PageViewModel {
+  readonly description: string;
+  readonly success: string | null;
+  readonly errors: readonly ErrorSummaryItem[];
+  readonly members: readonly MemberRowViewModel[];
+  readonly emptyText: string;
+  /** Where the form to add someone posts to. */
+  readonly action: string;
+  /** Parameters for govukInput. */
+  readonly email: Readonly<Record<string, unknown>>;
+  readonly name: Readonly<Record<string, unknown>>;
+  /** Parameters for govukRadios. */
+  readonly role: Readonly<Record<string, unknown>>;
+}
+
+/** The page for changing one person's role. */
+export interface ChangeRoleViewModel extends CataloguePageViewModel {
+  readonly errors: readonly ErrorSummaryItem[];
+  readonly action: string;
+  /** Parameters for govukRadios. */
+  readonly role: Readonly<Record<string, unknown>>;
+  readonly cancel: LinkItem;
+}
+
+/** The page that asks for confirmation before someone is removed. */
+export interface RemoveMemberViewModel extends CataloguePageViewModel {
+  readonly errors: readonly ErrorSummaryItem[];
+  readonly action: string;
+  readonly cancel: LinkItem;
+}
+
 export interface ErrorViewModel extends PageViewModel {
   /** Shown on the 500 page so users can quote it. */
   readonly requestId?: string;
@@ -366,6 +412,9 @@ export interface Views {
   "edit/form.njk": EditFormViewModel;
   "edit/delete.njk": EditDeleteViewModel;
   "edit/problem.njk": EditProblemViewModel;
+  "admin/members.njk": MembersViewModel;
+  "admin/change-role.njk": ChangeRoleViewModel;
+  "admin/remove.njk": RemoveMemberViewModel;
   "errors/401.njk": ErrorViewModel;
   "errors/403.njk": ErrorViewModel;
   "errors/404.njk": ErrorViewModel;
