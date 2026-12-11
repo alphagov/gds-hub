@@ -1,0 +1,4 @@
+{# When the record on a read page last changed, and who changed it (page.lastEdited). #}
+{% if page.lastEdited %}
+  <p class="govuk-body-s govuk-!-margin-top-8">{{ page.lastEdited.text }}</p>
+{% endif %}

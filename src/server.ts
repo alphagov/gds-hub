@@ -8,6 +8,7 @@ import { createTestModeIdentity } from "./editing/test-mode.js";
 import { createJsonLogger } from "./lib/logger.js";
 import { connectRepositories } from "./repositories/index.js";
 import { createMemberAdminService } from "./services/admin/member-admin-service.js";
+import { createAuditService } from "./services/audit/audit-service.js";
 import { createCatalogueService } from "./services/catalogue/catalogue-service.js";
 import { createEditService } from "./services/editing/edit-service.js";
 import { createContentService } from "./services/content/content-service.js";
@@ -56,6 +57,8 @@ const catalogue = createCatalogueService(database.repositories);
 const content = createContentService(database.repositories);
 const redirects = createRedirectService(database.repositories);
 
+const audit = createAuditService(database.repositories);
+
 /**
  * Who is editing. Test mode doesn't check: everyone is the same unverified
  * editor. JWT mode verifies the Lambda@Edge token on every request and reads
@@ -92,6 +95,7 @@ const server = createApp({
   catalogue,
   content,
   redirects,
+  lastEdited: audit,
   ...(editing === undefined ? {} : { editing }),
 }).listen(config.port, (err?: Error) => {
   if (err) {

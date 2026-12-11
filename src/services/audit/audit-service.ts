@@ -2,6 +2,7 @@ import type {
   AuditAction,
   AuditEntry,
   EntityType,
+  SluggedEntityType,
   TransactionRepositories,
 } from "../../repositories/index.js";
 
@@ -46,6 +47,18 @@ export interface AuditService {
    * Updates that changed nothing aren't recorded, so they don't count.
    */
   lastUpdated(entityType: EntityType, entityId: number): Promise<LastUpdated | undefined>;
+  /** As lastUpdated, for the record with this slug, so it needn't wait for the record's id. */
+  lastUpdatedBySlug(entityType: SluggedEntityType, slug: string): Promise<LastUpdated | undefined>;
+}
+
+function lastUpdatedFrom(latest: AuditEntry | undefined): LastUpdated | undefined {
+  if (latest === undefined) return undefined;
+  return {
+    at: latest.createdAt,
+    by: latest.actorName,
+    subject: latest.actorSubject,
+    action: latest.action,
+  };
 }
 
 function checkedLimit(limit: number | undefined, fallback: number, maximum: number): number {
@@ -78,13 +91,11 @@ export function createAuditService(
 
     async lastUpdated(entityType, entityId) {
       const [latest] = await auditLog.historyFor(entityType, entityId, 1);
-      if (latest === undefined) return undefined;
-      return {
-        at: latest.createdAt,
-        by: latest.actorName,
-        subject: latest.actorSubject,
-        action: latest.action,
-      };
+      return lastUpdatedFrom(latest);
+    },
+
+    async lastUpdatedBySlug(entityType, slug) {
+      return lastUpdatedFrom(await auditLog.latestBySlug(entityType, slug));
     },
   };
 }
