@@ -45,7 +45,7 @@ docker compose up -d db
 - Tests use JWTs signed with keys generated during the test run. Never use or commit real keys or tokens: this is a public repo, and CI logs and artifacts are publicly downloadable.
 - The email from the token is recorded in every audit_log entry (actor_subject), with the name from the token as actor_name when there is one.
 - Roles are enforced (Phase 7b). The `users` table (unique lower-case email, optional display name, role) and the `user_role` enum (`viewer`, `editor`, `admin`, lowest to highest) hold no credentials. A person with no row is a `viewer`. `requireRole(minimum)` protects routes and denies by default: no verified identity is 401, a lower or unknown role is 403. /edit/* needs `editor`, /admin/* needs `admin`. Test mode is `editor`, never `admin`.
-- Every change to `users` goes through its repository and is audited like any other write.
+- Every change to `users` goes through its repository and is audited like any other write. Admins manage people at /admin/members, which can't remove or demote the last admin or the admin using it. The first admin is made with `npm run grant-admin`.
 - Replacing Lambda@Edge sign-in with an identity provider is a later phase (Phase 7). Do not add Entra, Cognito or `role_assignments` code.
 
 ## Data migration

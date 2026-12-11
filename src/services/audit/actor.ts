@@ -25,6 +25,8 @@ export const SYSTEM_ACTORS = {
   data_migration: "system:data_migration",
   /** Editing in test mode, before anyone is signed in. The change is unverified. */
   unauthenticated_test_mode: "system:unauthenticated_test_mode",
+  /** `npm run grant-admin`, which makes the first admin. */
+  grant_admin: "system:grant_admin",
 } as const;
 
 export type SystemActorName = keyof typeof SYSTEM_ACTORS;
