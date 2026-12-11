@@ -8,6 +8,7 @@ import type { Logger } from "./lib/logger.js";
 import { createRenderer } from "./lib/render.js";
 import { cspNonce } from "./middleware/csp-nonce.js";
 import { errorHandler, notFoundHandler } from "./middleware/error-handler.js";
+import { requireOriginVerify } from "./middleware/origin-verify.js";
 import { redirectOnNotFound } from "./middleware/redirect-on-not-found.js";
 import { requestId } from "./middleware/request-id.js";
 import { requestLogger } from "./middleware/request-logger.js";
@@ -78,6 +79,10 @@ export function createApp({
     }),
   );
   app.use(compression());
+  // Before every route, so nothing but /health answers a request that didn't come through CloudFront.
+  if (config.originVerifySecret !== undefined) {
+    app.use(requireOriginVerify(config.originVerifySecret));
+  }
 
   app.use(assetsRouter());
   app.use(healthRouter(config.version));

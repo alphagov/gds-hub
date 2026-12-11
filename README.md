@@ -173,6 +173,7 @@ All configuration comes from environment variables. The app checks them when it 
 | `ALLOW_UNAUTHENTICATED_EDITING`                                        | none          | `yes`. Also needed for `EDIT_MODE=test` when `NODE_ENV=production`                                                                                    |
 | `TRUST_PROXY_HOPS`                                                     | `0`           | Number of proxies in front of the app, a whole number from 0. Set it to `2` behind CloudFront and the load balancer so `req.ip` is the client address |
 | `PREVIEW_SIGNING_SECRET`                                               | none          | At least 32 characters. Needed when `EDIT_MODE=test`                                                                                                  |
+| `ORIGIN_VERIFY_SECRET`                                                 | none          | At least 32 characters. When set, every request without CloudFront's `X-Origin-Verify` header gets a 403, except `/health`                            |
 
 Docker Compose also reads these from `.env`:
 

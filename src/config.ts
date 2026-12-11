@@ -21,6 +21,7 @@ const configSchema = z.object({
   DATABASE_USER: z.string().min(1).optional(),
   DATABASE_PASSWORD: z.string().min(1).optional(),
   PREVIEW_SIGNING_SECRET: z.string().min(32, "must be at least 32 characters").optional(),
+  ORIGIN_VERIFY_SECRET: z.string().min(32, "must be at least 32 characters").optional(),
 });
 
 const DATABASE_PARTS = [
@@ -53,6 +54,11 @@ export type Config = EditingConfig & {
   /** How many proxies sit between the internet and the app. 0 means none, so no forwarded header is trusted. */
   readonly trustProxyHops: number;
   readonly databaseUrl: string;
+  /**
+   * CloudFront's X-Origin-Verify secret. When set, every request without it
+   * is refused, except /health. Unset locally, where there is no CloudFront.
+   */
+  readonly originVerifySecret?: string;
 };
 
 export class ConfigError extends Error {
@@ -110,6 +116,9 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     version: data.APP_VERSION,
     trustProxyHops: data.TRUST_PROXY_HOPS,
     databaseUrl,
+    ...(data.ORIGIN_VERIFY_SECRET === undefined
+      ? {}
+      : { originVerifySecret: data.ORIGIN_VERIFY_SECRET }),
     ...editing,
   });
 }

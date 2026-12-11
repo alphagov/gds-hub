@@ -202,3 +202,26 @@ describe("the preview signing secret", () => {
     expect((error as ConfigError).message).not.toContain("leaky-value-123");
   });
 });
+
+describe("the CloudFront origin secret", () => {
+  const secret = "an-invented-origin-secret-0123456789abcdef";
+
+  it("is read when it is set", () => {
+    expect(loadConfig({ ...validEnv, ORIGIN_VERIFY_SECRET: secret }).originVerifySecret).toBe(
+      secret,
+    );
+  });
+
+  it("is left out when it isn't set, as locally", () => {
+    expect(loadConfig(validEnv).originVerifySecret).toBeUndefined();
+  });
+
+  it("refuses one that is too short, and never repeats it", () => {
+    const error = captureError(() =>
+      loadConfig({ ...validEnv, ORIGIN_VERIFY_SECRET: "short-secret" }),
+    ) as ConfigError;
+
+    expect(error).toBeInstanceOf(ConfigError);
+    expect(error.message).not.toContain("short-secret");
+  });
+});

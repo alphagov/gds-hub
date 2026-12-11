@@ -45,6 +45,7 @@ docker compose up -d db
 - Tests use JWTs signed with keys generated during the test run. Never use or commit real keys or tokens: this is a public repo, and CI logs and artifacts are publicly downloadable.
 - The email from the token is recorded in every audit_log entry. This is the MVP's verification of who made a change.
 - Roles exist in the database but are not enforced yet. The `users` table (unique lower-case email, optional display name, role) and the `user_role` enum (`viewer`, `editor`, `admin`, lowest to highest) were added in Phase 7a. They hold no credentials. A person with no row is a `viewer`. Every change to `users` goes through its repository and is audited like any other write.
+- The app also refuses any request without CloudFront's `X-Origin-Verify` secret when `ORIGIN_VERIFY_SECRET` is set (403), except /health. Never log the secret or the header.
 - Sign-in for every user is a later phase (Phase 7). Until then there is no identity provider, and nothing reads a role. Do not add Entra, Cognito, `requireRole`, role checks on routes, a members screen or `role_assignments` code. Role enforcement must deny by default.
 
 ## Data migration
