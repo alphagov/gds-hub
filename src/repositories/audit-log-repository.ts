@@ -19,8 +19,9 @@ export interface AuditEntry {
   readonly before: Readonly<Record<string, unknown>> | null;
   readonly after: Readonly<Record<string, unknown>> | null;
   readonly changedFields: readonly string[];
-  /** The editor's email in the MVP, or a system actor such as "system:data_migration". */
+  /** The editor's name when their token had one, otherwise the same as actorSubject. */
   readonly actorName: string;
+  /** The editor's email, or a system actor such as "system:data_migration". */
   readonly actorSubject: string;
   readonly requestId: string | null;
   readonly changeSummary: string | null;
@@ -70,8 +71,8 @@ export async function recordAuditEntry(tx: Transaction, entry: NewAuditEntry): P
     before: entry.before === null ? null : { ...entry.before },
     after: entry.after === null ? null : { ...entry.after },
     changedFields: [...entry.changedFields],
-    // No identity provider in the MVP: the email is both the name and the subject.
-    actorName: entry.actor.email,
+    // The email is the subject. The name is for people to read, so it falls back to the email.
+    actorName: entry.actor.name ?? entry.actor.email,
     actorSubject: entry.actor.email,
     requestId: entry.actor.requestId ?? null,
     changeSummary: entry.changeSummary ?? null,

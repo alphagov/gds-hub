@@ -129,12 +129,18 @@ export const TEST_ROUTES = {
 } as const;
 
 export const ERROR_PAGES = {
+  401: { title: "You need to sign in to make changes" },
   403: { title: "You do not have permission to view this page" },
   404: { title: "Page not found" },
   500: { title: "Sorry, there is a problem with the service" },
 } as const satisfies Record<number, { readonly title: string }>;
 
 export type ErrorStatus = keyof typeof ERROR_PAGES;
+
+/** The 403 page for someone who is signed in but whose role doesn't allow what they asked for. */
+export const NO_PERMISSION_PAGE = {
+  title: "You do not have permission to make changes",
+} as const;
 
 /**
  * The text of the HTML <title>: the page title followed by the service name.

@@ -169,10 +169,11 @@ All configuration comes from environment variables. The app checks them when it 
 | `DATABASE_URL`                                                         | none          | Required. A `postgres://` or `postgresql://` connection URL                                                                                           |
 | `DATABASE_HOST`, `DATABASE_NAME`, `DATABASE_USER`, `DATABASE_PASSWORD` | none          | Instead of `DATABASE_URL`, set all four (ECS passes them). The app builds the URL and verifies the server certificate                                 |
 | `DATABASE_PORT`                                                        | `5432`        | Port for the database parts                                                                                                                           |
-| `EDIT_MODE`                                                            | `off`         | `off` or `test`. See [Editing](#editing-in-test-mode)                                                                                                 |
+| `EDIT_MODE`                                                            | `off`         | `off`, `test` or `jwt`. See [Editing](#editing-in-test-mode)                                                                                          |
 | `ALLOW_UNAUTHENTICATED_EDITING`                                        | none          | `yes`. Also needed for `EDIT_MODE=test` when `NODE_ENV=production`                                                                                    |
 | `TRUST_PROXY_HOPS`                                                     | `0`           | Number of proxies in front of the app, a whole number from 0. Set it to `2` behind CloudFront and the load balancer so `req.ip` is the client address |
-| `PREVIEW_SIGNING_SECRET`                                               | none          | At least 32 characters. Needed when `EDIT_MODE=test`                                                                                                  |
+| `PREVIEW_SIGNING_SECRET`                                               | none          | At least 32 characters. Needed when `EDIT_MODE` is `test` or `jwt`                                                                                    |
+| `EDIT_JWT_PUBLIC_KEY`, `EDIT_JWT_ISSUER`, `EDIT_JWT_AUDIENCE`          | none          | Needed when `EDIT_MODE=jwt`: the sign-in token's public key (PEM), issuer and audience. See [docs/editing.md](docs/editing.md)                        |
 
 Docker Compose also reads these from `.env`:
 
@@ -183,6 +184,7 @@ Docker Compose also reads these from `.env`:
 | `EDIT_MODE`                     | blank   | Passed to the app container. See [Editing](#editing-in-test-mode) |
 | `ALLOW_UNAUTHENTICATED_EDITING` | blank   | Passed to the app container. Needed as well as `EDIT_MODE=test`   |
 | `PREVIEW_SIGNING_SECRET`        | blank   | Passed to the app container. Needed as well as `EDIT_MODE=test`   |
+| `EDIT_JWT_*`                    | blank   | Passed to the app container. Needed as well as `EDIT_MODE=jwt`    |
 
 The app container only gets the variables listed in `docker-compose.yml`, so a new setting in `.env` has no effect in Docker until it is added there.
 
@@ -192,23 +194,26 @@ Never commit `.env` or any real credentials. In AWS, secrets come from Secrets M
 
 Editing in the browser is off by default: every `/edit` address gives page not found. Set `EDIT_MODE=test` to switch it on without sign-in. Anyone who can reach the app can then add, change and delete pages, tools, instances, vendors and services. Every edit page says so, and every change is recorded in the audit log as `system:unauthenticated_test_mode`.
 
-Use it only where access is already limited, such as behind the WAF IP allow-list, until editors are verified. Any other value of `EDIT_MODE` stops the app starting, and so does `EDIT_MODE=test` in production unless `ALLOW_UNAUTHENTICATED_EDITING=yes` is also set. To add an editable kind of record, or to replace test mode with a provider that verifies the sign-in token, see [docs/editing.md](docs/editing.md).
+Use it only where access is already limited, such as behind the WAF IP allow-list, until editors are verified. Any other value of `EDIT_MODE` stops the app starting, and so does `EDIT_MODE=test` in production unless `ALLOW_UNAUTHENTICATED_EDITING=yes` is also set.
+
+`EDIT_MODE=jwt` checks the sign-in token in the `TOKEN` cookie on every edit and admin request, and only lets editors and admins in. To try it locally, run `npm run dev:token -- eden.editor@example.com` and follow what it prints. The token spec, the roles and `dev:token` are in [docs/editing.md](docs/editing.md), as is how to add an editable kind of record.
 
 Every edit form has a Preview button. It shows the real page with what you typed, and saves nothing. From the preview you can save and publish, or go back and keep editing. The typed values travel in a signed payload that lasts 30 minutes and only works for the actor and record it was made for, so `PREVIEW_SIGNING_SECRET` must be set whenever `EDIT_MODE=test`. In test mode everyone is the same actor, so a copied payload works for anyone until editors are verified.
 
 ## Scripts
 
-| Command             | What it does                                                        |
-| ------------------- | ------------------------------------------------------------------- |
-| `npm run dev`       | Starts the app in watch mode                                        |
-| `npm run build`     | Compiles TypeScript from `src/` to `dist/`                          |
-| `npm start`         | Runs the compiled app from `dist/`                                  |
-| `npm run lint`      | Runs ESLint and checks formatting with Prettier                     |
-| `npm run format`    | Fixes formatting with Prettier                                      |
-| `npm run typecheck` | Type-checks the app, the tests, the CI scripts and the config files |
-| `npm test`          | Runs the Vitest unit tests                                          |
-| `npm run test:e2e`  | Builds the app, starts it on port 3100 and runs Playwright tests    |
-| `npm run db:reset`  | Sets up the local database with migrations and sample data          |
+| Command             | What it does                                                                             |
+| ------------------- | ---------------------------------------------------------------------------------------- |
+| `npm run dev`       | Starts the app in watch mode                                                             |
+| `npm run build`     | Compiles TypeScript from `src/` to `dist/`                                               |
+| `npm start`         | Runs the compiled app from `dist/`                                                       |
+| `npm run lint`      | Runs ESLint and checks formatting with Prettier                                          |
+| `npm run format`    | Fixes formatting with Prettier                                                           |
+| `npm run typecheck` | Type-checks the app, the tests, the CI scripts and the config files                      |
+| `npm test`          | Runs the Vitest unit tests                                                               |
+| `npm run test:e2e`  | Builds the app, starts it on ports 3100 to 3102 and runs Playwright tests                |
+| `npm run db:reset`  | Sets up the local database with migrations and sample data                               |
+| `npm run dev:token` | Prints a local sign-in token for `EDIT_MODE=jwt`. See [docs/editing.md](docs/editing.md) |
 
 The other database commands are in [Database](#database). The `migrate:*` and `check:no-migration-data` commands are in [docs/migration.md](docs/migration.md). `npm run check:no-aws-identifiers` fails if a file holds an AWS account ID in an ARN or an ECR registry address; CI and the pre-commit hook run it.
 

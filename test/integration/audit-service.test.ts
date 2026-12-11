@@ -224,6 +224,7 @@ describe("last updated", () => {
     expect(await audit.lastUpdated("vendor", vendor.id)).toEqual({
       at: record.updatedAt,
       by: "other.editor@example.com",
+      subject: "other.editor@example.com",
       action: "update",
     });
   });
@@ -233,6 +234,7 @@ describe("last updated", () => {
     expect(await audit.lastUpdated("vendor", vendor.id)).toEqual({
       at: vendor.createdAt,
       by: "editor@example.com",
+      subject: "editor@example.com",
       action: "create",
     });
   });
@@ -254,6 +256,17 @@ describe("last updated", () => {
     expect(await audit.lastUpdated("vendor", vendor.id)).toMatchObject({
       by: "editor@example.com",
       action: "create",
+    });
+  });
+
+  it("gives the editor's name, and their email as the subject, when the change had a name", async () => {
+    const named = createActor({ email: "Named.Editor@example.com", name: "  Named   Editor " });
+    const vendor = await newVendor();
+    await repos.vendors.update(vendor.id, { description: "Named change" }, named);
+
+    expect(await audit.lastUpdated("vendor", vendor.id)).toMatchObject({
+      by: "Named Editor",
+      subject: "named.editor@example.com",
     });
   });
 

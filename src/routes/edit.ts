@@ -1,6 +1,6 @@
 import express, { Router, type Request, type RequestHandler, type Response } from "express";
 import { refuseCrossSiteWrites } from "../editing/cross-site.js";
-import { requireEditor, type EditorIdentityProvider } from "../editing/editor-identity.js";
+import { requireRole, type EditorIdentityProvider } from "../editing/editor-identity.js";
 import { EDIT_ENTITIES, editEntityFrom, type EditEntityKey } from "../editing/entities.js";
 import { parseForm, sameAsSaved, type FormError, type ParsedForm } from "../editing/form.js";
 import type { PreviewSigner } from "../editing/preview-signing.js";
@@ -122,7 +122,7 @@ function changeSummaryFrom(body: unknown): string | undefined {
   return text === "" ? undefined : text;
 }
 
-/** Who is editing, as requireEditor found. Every edit route runs after it. */
+/** Who is editing, as requireRole found. Every edit route runs after it. */
 function actorOf(res: Response): Actor {
   const { editor } = res.locals;
   if (editor === undefined) throw new HttpError(403);
@@ -165,7 +165,7 @@ export function editRouter(
     next();
   });
   router.use(EDIT_PATH, refuseCrossSiteWrites());
-  router.use(EDIT_PATH, requireEditor(identity));
+  router.use(EDIT_PATH, requireRole(identity, "editor"));
 
   const form = express.urlencoded({ extended: false, limit: FORM_BODY_LIMIT });
 

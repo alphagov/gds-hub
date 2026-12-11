@@ -1,11 +1,12 @@
 import { STATUS_CODES } from "node:http";
 import type { ErrorRequestHandler, RequestHandler, Response } from "express";
-import { HttpError } from "../lib/http-error.js";
+import { HttpError, NoPermissionError } from "../lib/http-error.js";
 import type { Renderer } from "../lib/render.js";
-import { ERROR_PAGES, type ErrorStatus } from "../site-map.js";
+import { ERROR_PAGES, NO_PERMISSION_PAGE, type ErrorStatus } from "../site-map.js";
 import type { ErrorViewModel, ViewName } from "../view-models.js";
 
 const ERROR_TEMPLATES = {
+  401: "errors/401.njk",
   403: "errors/403.njk",
   404: "errors/404.njk",
   500: "errors/500.njk",
@@ -49,7 +50,9 @@ function isErrorStatus(status: number): status is ErrorStatus {
   return Object.hasOwn(ERROR_TEMPLATES, status);
 }
 
-function errorPage(status: ErrorStatus, requestId: string): ErrorViewModel {
+function errorPage(status: ErrorStatus, requestId: string, err: unknown): ErrorViewModel {
+  if (err instanceof NoPermissionError)
+    return { title: NO_PERMISSION_PAGE.title, askAnAdmin: true };
   const { title } = ERROR_PAGES[status];
   return status === 500 ? { title, requestId } : { title };
 }
@@ -69,7 +72,7 @@ function sendPlainTextError(res: Response): void {
 /**
  * Renders the GOV.UK error page for an HttpError, and the 500 page for
  * anything unexpected. Client errors (4xx) from other middleware keep their
- * status: 403 and 404 get their page, and the rest a short plain-text
+ * status: 401, 403 and 404 get their page, and the rest a short plain-text
  * response. Only unexpected errors are logged; client errors are already
  * recorded by the request logger.
  *
@@ -101,7 +104,7 @@ export function errorHandler(renderer: Renderer): ErrorRequestHandler {
       return;
     }
 
-    const page = errorPage(status, res.locals.requestId);
+    const page = errorPage(status, res.locals.requestId, err);
     renderer.render(res, ERROR_TEMPLATES[status], page, status).catch((renderError: unknown) => {
       res.locals.logger.error("failed to render error page", { err: renderError });
       sendPlainTextError(res);

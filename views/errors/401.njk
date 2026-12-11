@@ -1,0 +1,8 @@
+{% extends "layouts/content.njk" %}
+
+{% block body %}
+  <p class="govuk-body">You need to be signed in with your Google account to change the {{ layout.serviceName }}. Your sign-in may have run out.</p>
+  <p class="govuk-body">
+    <a class="govuk-link" href="{{ layout.homePath }}">Go to the {{ layout.serviceName }} home page to sign in again</a>
+  </p>
+{% endblock %}
