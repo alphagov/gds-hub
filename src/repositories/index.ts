@@ -15,7 +15,6 @@ import {
   supplierTools,
   suppliers,
   tools,
-  users,
   vendors,
 } from "../db/schema/index.js";
 import { createAuditLogRepository, type AuditLogRepository } from "./audit-log-repository.js";
@@ -31,6 +30,7 @@ import { runInTransaction, type Executor } from "./executor.js";
 import { createMigrationRepository, type MigrationRepository } from "./migration-repository.js";
 import { createRedirectLookup, type RedirectLookup } from "./redirect-lookup-repository.js";
 import { createRepository, type Repository } from "./repository.js";
+import { createUserRepository, type UserRepository } from "./user-repository.js";
 
 export type { ConnectOptions } from "../db/client.js";
 // The check db:reset and db:seed make before changing data, for the data
@@ -55,6 +55,12 @@ export {
   type MigrationSnapshot,
 } from "./migration-repository.js";
 export type { RedirectLookup } from "./redirect-lookup-repository.js";
+export {
+  USER_ROLES,
+  type UserRecord,
+  type UserRepository,
+  type UserRole,
+} from "./user-repository.js";
 export type * from "./read-models.js";
 export {
   createRepository,
@@ -90,7 +96,7 @@ export interface TransactionRepositories {
   readonly businessUnitProductTeamServices: Repository<typeof businessUnitProductTeamServices>;
   readonly pages: Repository<typeof pages>;
   readonly redirects: Repository<typeof redirects>;
-  readonly users: Repository<typeof users>;
+  readonly users: UserRepository;
   /** What the data migration needs to know about the database, and its lock. */
   readonly migration: MigrationRepository;
   /** Reads the audit log. Entries are only added by the writes above. */
@@ -140,7 +146,7 @@ const factories = {
   ),
   pages: createRepository(pages, "page"),
   redirects: createRepository(redirects, "redirect"),
-  users: createRepository(users, "user"),
+  users: createUserRepository,
 } as const;
 
 function createTransactionRepositories(executor: Executor): TransactionRepositories {

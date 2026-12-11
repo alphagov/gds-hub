@@ -270,7 +270,7 @@ describe("previewing a change", () => {
 
     const response = await post("/edit/vendors/3/preview", VENDOR_VALUES);
 
-    expect(response.status).toBe(403);
+    expect(response.status).toBe(401);
     expect(service.writes).toEqual([]);
   });
 });

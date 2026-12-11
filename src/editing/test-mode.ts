@@ -17,6 +17,8 @@ export function createTestModeIdentity(): EditorIdentityProvider {
   const identity: EditorIdentity = {
     actor: systemActor("unauthenticated_test_mode"),
     verified: false,
+    // Never admin: nobody is verified, so nobody may manage who has access.
+    role: "editor",
   };
   return { identify: () => Promise.resolve(identity) };
 }

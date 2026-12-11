@@ -40,12 +40,13 @@ docker compose up -d db
 ## Identity (MVP)
 
 - Viewing is open to anyone inside the WAF IP allow-list and authorised via Google sign-in Lambda@edge.
-- Editing: the existing Lambda@Edge function forces Google sign-in and adds a JWT containing the user's email. Every /edit/* route reads the email from it and refuses requests with no token or email.
+- Editing: a Lambda@Edge function forces Google sign-in and sets a `TOKEN` cookie holding an RS256 JWT with the user's email (token spec in docs/editing.md). With `EDIT_MODE=jwt`, every /edit/* and /admin/* route verifies it and refuses requests with no token or email (401).
 - Never trust the JWT without verifying it. Check the signature against the Lambda@Edge public key and check exp, iss and aud before reading the email; reject anything that fails. Never just decode it. Verification must not rely on the load balancer being unreachable directly.
 - Tests use JWTs signed with keys generated during the test run. Never use or commit real keys or tokens: this is a public repo, and CI logs and artifacts are publicly downloadable.
-- The email from the token is recorded in every audit_log entry. This is the MVP's verification of who made a change.
-- Roles exist in the database but are not enforced yet. The `users` table (unique lower-case email, optional display name, role) and the `user_role` enum (`viewer`, `editor`, `admin`, lowest to highest) were added in Phase 7a. They hold no credentials. A person with no row is a `viewer`. Every change to `users` goes through its repository and is audited like any other write.
-- Sign-in for every user is a later phase (Phase 7). Until then there is no identity provider, and nothing reads a role. Do not add Entra, Cognito, `requireRole`, role checks on routes, a members screen or `role_assignments` code. Role enforcement must deny by default.
+- The email from the token is recorded in every audit_log entry (actor_subject), with the name from the token as actor_name when there is one.
+- Roles are enforced (Phase 7b). The `users` table (unique lower-case email, optional display name, role) and the `user_role` enum (`viewer`, `editor`, `admin`, lowest to highest) hold no credentials. A person with no row is a `viewer`. `requireRole(minimum)` protects routes and denies by default: no verified identity is 401, a lower or unknown role is 403. /edit/* needs `editor`, /admin/* needs `admin`. Test mode is `editor`, never `admin`.
+- Every change to `users` goes through its repository and is audited like any other write.
+- Replacing Lambda@Edge sign-in with an identity provider is a later phase (Phase 7). Do not add Entra, Cognito or `role_assignments` code.
 
 ## Data migration
 

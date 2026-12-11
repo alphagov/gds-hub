@@ -161,6 +161,19 @@ describe("changes to users", () => {
   });
 });
 
+describe("finding a person by email", () => {
+  it("finds them whatever the case or spaces around the address", async () => {
+    const email = uniqueEmail();
+    const created = await repos.users.create({ email }, admin);
+
+    expect(await repos.users.getByEmail(`  ${email.toUpperCase()} `)).toEqual(created);
+  });
+
+  it("finds nobody for an address that isn't a member", async () => {
+    expect(await repos.users.getByEmail("nobody@example.com")).toBeUndefined();
+  });
+});
+
 describe("the synthetic seed", () => {
   it("adds example people in every role, each with a create audit entry", async () => {
     const seeded = await createMigratedTestDatabase();

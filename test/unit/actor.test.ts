@@ -71,6 +71,33 @@ describe("createActor", () => {
   });
 });
 
+describe("createActor with a name", () => {
+  it("keeps a tidied name", () => {
+    expect(createActor({ email: "editor@example.com", name: "  Jane   Smith " })).toEqual({
+      email: "editor@example.com",
+      name: "Jane Smith",
+    });
+  });
+
+  it("leaves out a blank name", () => {
+    expect(Object.keys(createActor({ email: "editor@example.com", name: "   " }))).toEqual([
+      "email",
+    ]);
+  });
+
+  it("rejects a name with a control character", () => {
+    expect(() => createActor({ email: "editor@example.com", name: "Jane\u0007Smith" })).toThrow(
+      ActorError,
+    );
+  });
+
+  it("rejects a name longer than 255 characters", () => {
+    expect(() => createActor({ email: "editor@example.com", name: "a".repeat(256) })).toThrow(
+      ActorError,
+    );
+  });
+});
+
 describe("systemActor", () => {
   it("builds the actor used by the data migration", () => {
     expect(systemActor("data_migration")).toEqual({ email: "system:data_migration" });
@@ -103,6 +130,18 @@ describe("assertValidActor", () => {
     }).toThrow(ActorError);
     expect(() => {
       assertValidActor({ email: "system:" });
+    }).toThrow(ActorError);
+  });
+
+  it("rejects a system actor with a name", () => {
+    expect(() => {
+      assertValidActor({ email: DATA_MIGRATION_ACTOR_EMAIL, name: "Someone" });
+    }).toThrow(ActorError);
+  });
+
+  it("rejects a name that createActor would not have made", () => {
+    expect(() => {
+      assertValidActor({ email: "editor@example.com", name: " untidy " });
     }).toThrow(ActorError);
   });
 
