@@ -7,6 +7,7 @@ import { createPreviewSigner } from "./editing/preview-signing.js";
 import { createTestModeIdentity } from "./editing/test-mode.js";
 import { createJsonLogger } from "./lib/logger.js";
 import { connectRepositories } from "./repositories/index.js";
+import { createMemberAdminService } from "./services/admin/member-admin-service.js";
 import { createCatalogueService } from "./services/catalogue/catalogue-service.js";
 import { createEditService } from "./services/editing/edit-service.js";
 import { createContentService } from "./services/content/content-service.js";
@@ -77,6 +78,7 @@ const editing =
         identity: identityFor(config),
         service: createEditService(database.repositories),
         previewSigner: createPreviewSigner({ secret: config.previewSigningSecret }),
+        members: createMemberAdminService(database.repositories),
       };
 if (config.editMode === "test") {
   logger.warn(

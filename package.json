@@ -22,6 +22,7 @@
     "db:seed": "node --env-file-if-exists=.env --import tsx src/db/scripts/seed.ts",
     "db:reset": "node --env-file-if-exists=.env --import tsx src/db/scripts/reset.ts",
     "dev:token": "node --env-file-if-exists=.env --import tsx src/db/scripts/dev-token.ts",
+    "grant-admin": "node --env-file-if-exists=.env --import tsx src/db/scripts/grant-admin.ts",
     "migrate:inventory": "node --env-file-if-exists=.env --import tsx src/migration/scripts/inventory.ts",
     "migrate:load": "node --env-file-if-exists=.env --import tsx src/migration/scripts/load.ts",
     "migrate:verify": "node --env-file-if-exists=.env --import tsx src/migration/scripts/verify.ts",

@@ -13,6 +13,12 @@ export const HOME_PATH = "/";
 /** The editing pages. Everything under it is private to editors. */
 export const EDIT_PATH = "/edit";
 
+/** The admin pages. Everything under it is private to admins. */
+export const ADMIN_PATH = "/admin";
+
+/** Where admins manage who can edit the Hub. */
+export const MEMBERS_PATH = "/admin/members";
+
 export interface Section {
   /** Shown in the service navigation and as the page heading. */
   readonly name: string;
