@@ -118,3 +118,18 @@ test("an admin cannot remove or demote themselves", async ({ page, context }) =>
   await page.goto("/admin/members");
   await expect(memberRow(page, SEED_PEOPLE.admin.email)).toContainText("Admin");
 });
+
+test("a page shows who last edited it", async ({ page, context }) => {
+  const slug = unique("last-edited");
+  await signIn(context, SEED_PEOPLE.editor);
+
+  await page.goto("/edit/vendors/new");
+  await page.getByLabel("Slug").fill(slug);
+  await page.getByLabel("Name").fill(`Vendor ${slug}`);
+  await page.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByText("The vendor was created.")).toBeVisible();
+
+  await page.goto(`/vendors/${slug}`);
+  await expect(page.getByText(/^Last edited by Eden Editor on \d{1,2} \w+ \d{4}$/)).toBeVisible();
+  await expect(page.getByText(SEED_PEOPLE.editor.email)).toHaveCount(0);
+});

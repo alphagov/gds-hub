@@ -20,6 +20,7 @@ import { healthRouter } from "./routes/health.js";
 import { pagesRouter } from "./routes/pages.js";
 import { testOnlyRouter } from "./routes/test-only.js";
 import type { MemberAdminService } from "./services/admin/member-admin-service.js";
+import type { AuditService } from "./services/audit/audit-service.js";
 import type { CatalogueService } from "./services/catalogue/catalogue-service.js";
 import type { EditService } from "./services/editing/edit-service.js";
 import { createPreviewService } from "./services/editing/preview-service.js";
@@ -35,6 +36,11 @@ export interface AppDependencies {
   content: ContentService;
   /** Where old addresses now go. server.ts builds it from the repositories; tests pass a fake. */
   redirects: RedirectService;
+  /**
+   * When a record last changed, for "Last edited by" on the read pages.
+   * server.ts passes the audit service; leave it out and the pages don't say.
+   */
+  lastEdited?: Pick<AuditService, "lastUpdatedBySlug">;
   /**
    * Editing in the browser. Leave it out to switch editing off, so every
    * /edit address is page not found. server.ts passes it only when EDIT_MODE
@@ -58,6 +64,7 @@ export function createApp({
   catalogue,
   content,
   redirects,
+  lastEdited,
   editing,
 }: AppDependencies): Express {
   const app = express();
@@ -85,8 +92,8 @@ export function createApp({
 
   app.use(assetsRouter());
   app.use(healthRouter(config.version));
-  app.use(catalogueRouter(renderer, catalogue, content));
-  app.use(contentRouter(renderer, catalogue, content));
+  app.use(catalogueRouter(renderer, catalogue, content, lastEdited));
+  app.use(contentRouter(renderer, catalogue, content, lastEdited));
   app.use(pagesRouter(renderer, catalogue));
   if (editing !== undefined) {
     app.use(

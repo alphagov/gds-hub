@@ -11,27 +11,48 @@ import { presentInstance, presentTool, presentTools, presentVendor } from "../pr
 import type { CatalogueService } from "../services/catalogue/catalogue-service.js";
 import type { ContentService } from "../services/content/content-service.js";
 import { CATALOGUE_ROUTES, HOME_PATH, SECTIONS } from "../site-map.js";
-import { identifierFrom, page } from "./route-helpers.js";
+import type { SluggedEntityType } from "../repositories/index.js";
+import type { PageViewModel } from "../view-models.js";
+import {
+  identifierFrom,
+  lastEditedOf,
+  page,
+  withLastEdited,
+  type LastEditedLookup,
+} from "./route-helpers.js";
 
 /** The catalogue's read pages: capabilities, tools, instances, services, units and vendors. */
 export function catalogueRouter(
   renderer: Renderer,
   catalogue: CatalogueService,
   content: ContentService,
+  lastEdited?: LastEditedLookup,
 ): Router {
   const router = Router();
 
-  /** Loads a detail page's record and the contents. Undefined if there's no such record. */
-  function detail<D, V>(
+  /**
+   * Loads a detail page's record and the contents. Undefined if there's no
+   * such record. With `lastEditedType`, the page also says when the record
+   * was last edited, looked up at the same time as the record.
+   */
+  function detail<D, V extends PageViewModel>(
     param: "slug" | "key",
     find: (identifier: string) => Promise<D | undefined>,
     present: (found: D, groups: NavigationGroups) => V,
+    lastEditedType?: SluggedEntityType,
   ): (req: Request) => Promise<V | undefined> {
     return async (req) => {
       const identifier = identifierFrom(req, param);
       if (identifier === undefined) return undefined;
-      const [found, groups] = await Promise.all([find(identifier), catalogue.capabilityGroups()]);
-      return found === undefined ? undefined : present(found, groups);
+      const [found, groups, edited] = await Promise.all([
+        find(identifier),
+        catalogue.capabilityGroups(),
+        lastEditedType === undefined
+          ? undefined
+          : lastEditedOf(lastEdited, lastEditedType, identifier),
+      ]);
+      if (found === undefined) return undefined;
+      return withLastEdited(present(found, groups), edited);
     };
   }
 
@@ -69,7 +90,7 @@ export function catalogueRouter(
     page(
       renderer,
       "pages/tool.njk",
-      detail("slug", (slug) => catalogue.tool(slug), presentTool),
+      detail("slug", (slug) => catalogue.tool(slug), presentTool, "tool"),
     ),
   );
 
@@ -78,7 +99,7 @@ export function catalogueRouter(
     page(
       renderer,
       "pages/instance.njk",
-      detail("slug", (slug) => catalogue.instance(slug), presentInstance),
+      detail("slug", (slug) => catalogue.instance(slug), presentInstance, "instance"),
     ),
   );
 
@@ -87,7 +108,7 @@ export function catalogueRouter(
     page(
       renderer,
       "pages/vendor.njk",
-      detail("slug", (slug) => catalogue.vendor(slug), presentVendor),
+      detail("slug", (slug) => catalogue.vendor(slug), presentVendor, "vendor"),
     ),
   );
 
@@ -107,13 +128,14 @@ export function catalogueRouter(
     page(renderer, "pages/product-team-service.njk", async (req) => {
       const slug = identifierFrom(req, "slug");
       if (slug === undefined) return undefined;
-      const [found, groups] = await Promise.all([
+      const [found, groups, edited] = await Promise.all([
         catalogue.productTeamService(slug),
         catalogue.capabilityGroups(),
+        lastEditedOf(lastEdited, "product_team_service", slug),
       ]);
       if (found === undefined) return undefined;
       const guides = await content.serviceGuides(found.productTeamService.id);
-      return presentProductTeamService(found, groups, guides);
+      return withLastEdited(presentProductTeamService(found, groups, guides), edited);
     }),
   );
 

@@ -1,7 +1,10 @@
 import type { Request, RequestHandler } from "express";
 import { HttpError } from "../lib/http-error.js";
 import type { Renderer } from "../lib/render.js";
-import type { ViewName, Views } from "../view-models.js";
+import { presentLastEdited } from "../presenters/last-edited.js";
+import type { SluggedEntityType } from "../repositories/index.js";
+import type { AuditService } from "../services/audit/audit-service.js";
+import type { LastEditedViewModel, PageViewModel, ViewName, Views } from "../view-models.js";
 
 // Helpers the routers share.
 
@@ -37,4 +40,29 @@ export function page<T extends ViewName>(
     };
     handle().catch(next);
   };
+}
+
+/** Finds when a record last changed. Undefined when the app has no audit service. */
+export type LastEditedLookup = Pick<AuditService, "lastUpdatedBySlug"> | undefined;
+
+/**
+ * "Last edited by" for the record with this slug, or undefined when the app
+ * has no audit service. It is found by slug, not id, so a page can run it
+ * alongside the record's own query instead of waiting for the record first.
+ */
+export async function lastEditedOf(
+  lookup: LastEditedLookup,
+  entityType: SluggedEntityType,
+  slug: string,
+): Promise<LastEditedViewModel | null | undefined> {
+  if (lookup === undefined) return undefined;
+  return presentLastEdited(await lookup.lastUpdatedBySlug(entityType, slug));
+}
+
+/** The page with its "Last edited by", unless the app has no audit service. */
+export function withLastEdited<V extends PageViewModel>(
+  model: V,
+  lastEdited: LastEditedViewModel | null | undefined,
+): V {
+  return lastEdited === undefined ? model : { ...model, lastEdited };
 }

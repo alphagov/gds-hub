@@ -66,7 +66,7 @@ With `EDIT_MODE=jwt`, every `/edit/*` and `/admin/*` request is checked twice:
 
 The role is looked up on every request, so removing someone or lowering their role stops them on their next request, however long their token has left.
 
-If the token has a name that differs from the person's stored name, the stored name is updated, with an audit entry. Every change is recorded with the email as `actor_subject` and the name as `actor_name`.
+If the token has a name that differs from the person's stored name, the stored name is updated, with an audit entry. Every change is recorded with the email as `actor_subject` and the name as `actor_name`. Read pages for one record (tools, instances, vendors, services, policies and guidance) say "Last edited by Jane Smith on 9 December 2026", from the latest audit entry. When the change has no name, or the system made it (the seed, the data migration or test mode), they only give the date. Emails are never shown on read pages.
 
 The app only has the **public** key. The private key, and the Google client secret, stay with the Lambda@Edge.
 

@@ -24,8 +24,9 @@ This file drives the build. Claude Code works on **one phase per session**.
 ## MVP scope at a glance
 
 - **Viewing:** anyone inside the WAF IP allow-list and authorised via Google in Lambda@edge.
-- **Editing:** the existing Lambda@Edge function forces Google sign-in and adds a JWT containing the user's email. Every `/edit/*` route verifies the JWT (signature, expiry, issuer and audience), reads the email and refuses requests with no token, an invalid token or no email. The email is recorded in every audit entry, which is the MVP's verification of who made a change.
-- **No identity provider and no roles in the MVP.** Anyone who can sign in can edit, and saves publish straight away. Identity provider sign-in and roles (Phase 7) come after the MVP.
+- **Editing:** a Lambda@Edge function forces Google sign-in and sets a `TOKEN` cookie holding an RS256 JWT with the user's email (token spec in `docs/editing.md`). Every `/edit/*` and `/admin/*` route verifies the JWT (signature, expiry, issuer and audience), reads the email and refuses requests with no token, an invalid token or no email (401). The email is recorded in every audit entry, with the name from the token when there is one.
+- **Roles are in the MVP (Phase 7b).** People are listed in `users` with the role `viewer`, `editor` or `admin`, and someone with no row is a viewer. `/edit/*` needs `editor` and `/admin/*` needs `admin`. Admins manage people at `/admin/members`. Saves publish straight away.
+- **No identity provider in the MVP.** Replacing the Lambda@Edge sign-in with an identity provider (Phase 7) comes after the MVP.
 
 ## Requirement IDs
 
@@ -51,7 +52,7 @@ These are for planning only. Never put them in test names, test descriptions or 
 | R16      | Server-side rendered                                                                                                  |
 | C03      | Edits are attributable to a named person (email from the Lambda@Edge JWT)                                             |
 | PP1–PP6  | Avoid: confusing navigation, inefficient search, no update timeline, inflexible templates, no monitoring, long builds |
-| C01, C02 | Future (Phase 7): access control and role-based permissions                                                           |
+| C01, C02 | Access control and role-based permissions (roles in Phase 7b; identity provider sign-in in Phase 7)                   |
 
 ## Phase overview
 
@@ -72,7 +73,8 @@ These are for planning only. Never put them in test names, test descriptions or 
 | P13   | Infrastructure as code                  | R14                     | P0 (can run alongside P1–P12) |
 | P14   | CI/CD pipeline                          | PP6                     | P13                           |
 | P15   | Monitoring and alerting                 | R11, PP5                | P13, P14                      |
-| P7    | Sign-in and roles (**future, not MVP**) | C01, C02                | MVP live                      |
+| P7a/b | Roles and editor access                 | C01, C02                | P8                            |
+| P7    | Identity provider (**future, not MVP**) | C01, C02                | MVP live                      |
 
 The phase numbers are unchanged, so Phase 8 still follows Phase 6.
 
@@ -322,17 +324,19 @@ The phase numbers are unchanged, so Phase 8 still follows Phase 6.
 
 ---
 
-## Future (not MVP): Phase 7, sign-in and roles
+## Phase 7, parts a and b: roles and editor access
 
-Do not start until the MVP is live. When picked up, this phase replaces the Lambda@Edge email lookup on `/edit/*` with a real identity provider session and roles.
+- **Part a:** the `user_role` enum and the `users` table, with an audited repository and seed people in each role.
+- **Part b:** `EDIT_MODE=jwt` verifies the Lambda@Edge token on every `/edit/*` and `/admin/*` request and looks the email up in `users`. `requireRole` denies by default: no verified identity is 401, a lower or unknown role is 403. Admins manage members at `/admin/members`, which can't remove or demote the last admin or the admin using it. `npm run grant-admin` makes the first admin, and `npm run dev:token` makes local tokens. Read pages say who last edited them.
+- **Done when:** the role checks, members pages, `grant-admin` and "last edited by" are covered by unit, integration and Playwright tests (with and without JavaScript, and axe on the members pages), and `docs/editing.md` has the token spec.
+- **Still to do (in `docs/backlog.md`):** build the new Lambda@Edge that makes tokens to the spec, attach it to CloudFront, and add the public key to the infrastructure. Until then the development environment stays in test mode.
 
-- **Identity provider:** Entra ID SSO with the DSIT tenant (preferred) or a Cognito user pool in our AWS account (fallback), selected by `IDP_PROVIDER=entra|cognito` and built behind one provider-neutral interface in `src/auth/`.
+## Future (not MVP): Phase 7, identity provider
+
+Do not start until the MVP is live. When picked up, this phase replaces the Lambda@Edge sign-in with a real identity provider session. Roles, `requireRole`, `/admin/members` and `grant-admin` already exist (Phase 7b) and are kept.
+
+- **Identity provider:** Entra ID SSO with the DSIT tenant (preferred) or a Cognito user pool in our AWS account (fallback), selected by `IDP_PROVIDER=entra|cognito` and built behind one provider-neutral interface in `src/auth/`, as a new `EditorIdentityProvider`.
 - **Sign-in:** `openid-client` with authorisation code and PKCE. Routes `/auth/sign-in`, `/auth/callback` and `/auth/sign-out`. An encrypted, HTTP-only session cookie lasting 8 hours.
-- **Roles:** viewer, writer and admin, cumulative.
-  - Entra: roles stored in a `role_assignments` table keyed on tenant ID and object ID.
-  - Cognito: roles are Cognito groups.
-  - `requireRole` protects every `/edit/*` and `/admin/*` route.
-- **Admin screen:** `/admin/members` adds and removes members. It prevents removing the last admin.
+- **Roles:** stay in `users`. An identity provider that needs tenant and object IDs adds them in an additive migration.
 - **Draft approval:** drafts and admin-only publishing are switched on (the `content_status` enum already exists).
-- **Break-glass:** a `grant-admin` script, run only as an audited one-off ECS task.
 - **Infrastructure:** Phase 13 Terraform gains the Entra secrets or the Cognito user pool. Phase 14 CI runs the auth E2E tests against `oauth2-mock-server`.
