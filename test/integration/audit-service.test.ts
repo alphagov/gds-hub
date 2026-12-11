@@ -273,4 +273,17 @@ describe("last updated", () => {
   it("is undefined for a record with no history", async () => {
     expect(await audit.lastUpdated("vendor", MISSING_ID)).toBeUndefined();
   });
+
+  it("is the same found by slug as by id", async () => {
+    const vendor = await newVendor();
+    await repos.vendors.update(vendor.id, { description: "Changed" }, otherEditor);
+
+    expect(await audit.lastUpdatedBySlug("vendor", vendor.slug)).toEqual(
+      await audit.lastUpdated("vendor", vendor.id),
+    );
+  });
+
+  it("is undefined by slug for a record that doesn't exist", async () => {
+    expect(await audit.lastUpdatedBySlug("vendor", "no-such-vendor")).toBeUndefined();
+  });
 });

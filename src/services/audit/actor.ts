@@ -8,7 +8,7 @@
  */
 export interface Actor {
   readonly email: string;
-  /** The editor's name from the verified token, if it has one. Never set for a system actor. */
+  /** The editor's name from the verified token, for "last edited by". Never set for a system actor. */
   readonly name?: string;
   /** The request that made the change, for tracing it in the logs. */
   readonly requestId?: string;

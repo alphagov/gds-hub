@@ -1,7 +1,14 @@
 import { and, desc, eq, inArray, type SQL } from "drizzle-orm";
 import type { Transaction } from "../db/client.js";
 import type { EntityType } from "../db/entity-types.js";
-import { auditLog } from "../db/schema/index.js";
+import {
+  auditLog,
+  instances,
+  pages,
+  productTeamServices,
+  tools,
+  vendors,
+} from "../db/schema/index.js";
 import type { Actor } from "../services/audit/actor.js";
 import { toRepositoryError } from "./errors.js";
 import type { Executor } from "./executor.js";
@@ -32,9 +39,25 @@ export interface AuditEntry {
 export interface AuditLogRepository {
   /** Changes to one record, newest first. */
   historyFor(entityType: EntityType, entityId: number, limit: number): Promise<AuditEntry[]>;
+  /**
+   * The latest change to the record with this slug, found in the same query as
+   * the record's id, so a read page can ask for it alongside the record itself.
+   */
+  latestBySlug(entityType: SluggedEntityType, slug: string): Promise<AuditEntry | undefined>;
   /** Changes to any record, newest first, optionally only for some types of record. */
   recent(limit: number, entityTypes?: readonly EntityType[]): Promise<AuditEntry[]>;
 }
+
+/** The tables whose read pages are found by a unique slug. */
+const SLUG_TABLES = {
+  instance: instances,
+  page: pages,
+  product_team_service: productTeamServices,
+  tool: tools,
+  vendor: vendors,
+} as const;
+
+export type SluggedEntityType = keyof typeof SLUG_TABLES;
 
 /** Writes made by the repositories: create, update and delete. */
 export type AuditedAction = Extract<AuditAction, "create" | "update" | "delete">;
@@ -108,6 +131,16 @@ export function createAuditLogRepository(executor: Executor): AuditLogRepository
   return {
     historyFor: (entityType, entityId, limit) =>
       read(and(eq(auditLog.entityType, entityType), eq(auditLog.entityId, entityId)), limit),
+
+    latestBySlug: async (entityType, slug) => {
+      const table = SLUG_TABLES[entityType];
+      const id = executor.select({ id: table.id }).from(table).where(eq(table.slug, slug));
+      const [latest] = await read(
+        and(eq(auditLog.entityType, entityType), inArray(auditLog.entityId, id)),
+        1,
+      );
+      return latest;
+    },
 
     recent: (limit, entityTypes) => {
       if (entityTypes === undefined) return read(undefined, limit);

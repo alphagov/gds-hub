@@ -2,21 +2,22 @@
 
 A short summary of each completed phase. The full handover for each phase (what was built, key files, decisions, blockers and follow-ups) is in its own file, `docs/progress/progress-phase<N>.md`.
 
-| Phase | Name                               | Date       | Status                                   | Handover                                                                    |
-| ----- | ---------------------------------- | ---------- | ---------------------------------------- | --------------------------------------------------------------------------- |
-| P0    | Foundations and tooling            | 2026-11-04 | Code complete                            | [progress-phase0.md](progress-phase0.md)                                    |
-| P1    | GOV.UK shell and SSR               | 2026-11-09 | Code complete                            | [progress-phase1.md](progress-phase1.md)                                    |
-| P2    | Schema, schema migrations and seed | 2026-11-10 | Code complete, not yet run               | [progress-phase2.md](progress-phase2.md)                                    |
-| P3    | Repositories and audit             | 2026-11-11 | Code complete                            | [progress-phase3.md](progress-phase3.md)                                    |
-| P4    | Read journeys                      | 2026-11-11 | Code complete                            | [progress-phase4.md](progress-phase4.md)                                    |
-| P5a   | Data migration: inventory          | 2026-11-11 | Code complete                            | [progress-phase5.md](progress-phase5.md)                                    |
-| P5b   | Data migration: load, verify       | 2026-11-12 | Code complete                            | [progress-phase5.md](progress-phase5.md#part-b-loader-redirects-and-verify) |
-| P6    | Content pages                      | 2026-11-24 | Code complete                            | [progress-phase6.md](progress-phase6.md)                                    |
-| P8    | Web editing (test mode)            | 2026-11-25 | Code complete, JWT to do                 | [progress-phase8.md](progress-phase8.md)                                    |
-| P13a  | AWS first deploy (Part 1)          | 2026-11-26 | Code complete, not yet run               | [progress-phase13a.md](progress-phase13a.md)                                |
-| P9    | Preview                            | 2026-11-27 | Code complete                            | [progress-phase9.md](progress-phase9.md)                                    |
-| P14   | CI/CD pipeline                     | 2026-11-30 | Terraform applied, workflows not yet run | [progress-phase14.md](progress-phase14.md)                                  |
-| P7a   | User roles in the database         | 2026-12-09 | Code written, checks to run on the host  | [progress-phase7.md](progress-phase7.md)                                    |
+| Phase | Name                               | Date       | Status                                   | Handover                                                                         |
+| ----- | ---------------------------------- | ---------- | ---------------------------------------- | -------------------------------------------------------------------------------- |
+| P0    | Foundations and tooling            | 2026-11-04 | Code complete                            | [progress-phase0.md](progress-phase0.md)                                         |
+| P1    | GOV.UK shell and SSR               | 2026-11-09 | Code complete                            | [progress-phase1.md](progress-phase1.md)                                         |
+| P2    | Schema, schema migrations and seed | 2026-11-10 | Code complete, not yet run               | [progress-phase2.md](progress-phase2.md)                                         |
+| P3    | Repositories and audit             | 2026-11-11 | Code complete                            | [progress-phase3.md](progress-phase3.md)                                         |
+| P4    | Read journeys                      | 2026-11-11 | Code complete                            | [progress-phase4.md](progress-phase4.md)                                         |
+| P5a   | Data migration: inventory          | 2026-11-11 | Code complete                            | [progress-phase5.md](progress-phase5.md)                                         |
+| P5b   | Data migration: load, verify       | 2026-11-12 | Code complete                            | [progress-phase5.md](progress-phase5.md#part-b-loader-redirects-and-verify)      |
+| P6    | Content pages                      | 2026-11-24 | Code complete                            | [progress-phase6.md](progress-phase6.md)                                         |
+| P8    | Web editing (test mode)            | 2026-11-25 | Code complete, JWT to do                 | [progress-phase8.md](progress-phase8.md)                                         |
+| P13a  | AWS first deploy (Part 1)          | 2026-11-26 | Code complete, not yet run               | [progress-phase13a.md](progress-phase13a.md)                                     |
+| P9    | Preview                            | 2026-11-27 | Code complete                            | [progress-phase9.md](progress-phase9.md)                                         |
+| P14   | CI/CD pipeline                     | 2026-11-30 | Terraform applied, workflows not yet run | [progress-phase14.md](progress-phase14.md)                                       |
+| P7a   | User roles in the database         | 2026-12-09 | Code written, checks to run on the host  | [progress-phase7.md](progress-phase7.md)                                         |
+| P7b   | Editor access and last edited by   | 2026-12-10 | Code complete                            | [progress-phase7.md](progress-phase7.md#part-b-editor-access-and-last-edited-by) |
 
 ## Phase 0: Foundations and tooling (2026-11-04)
 
@@ -166,3 +167,12 @@ The Phase 2 schema needs two inputs from the developer. They don't exist yet. Wh
 - A `users` repository, so every change is audited in the same transaction. The synthetic seed adds three example people, one in each role, and `db:reset` covers the new table.
 - Nothing reads the roles yet: sign-in for every user comes later, so there is no `requireRole`, members screen or identity change. The next steps are in `docs/backlog.md`.
 - Written without running Vitest, Playwright or `db:generate` in the sandbox. Lint and typecheck pass. See [progress-phase7.md](progress-phase7.md#steps-to-run-on-the-host).
+
+## Phase 7b: Editor access and "last edited by" (2026-12-10)
+
+- `EDIT_MODE=jwt` verifies the Lambda@Edge token on every `/edit/*` and `/admin/*` request and reads the person's role from `users`. No valid token is 401, a viewer or unknown role is 403, `/edit` needs `editor` and `/admin` needs `admin`.
+- Admins manage members at `/admin/members`. They can't remove or demote themselves or the last admin, and every change is audited.
+- Read pages for one record say "Last edited by <name> on <date>", or only the date when the change has no name or the system made it.
+- `npm run dev:token` makes local tokens, and `npm run grant-admin` makes the first admin. The token spec is in [docs/editing.md](../editing.md).
+- Lint, typecheck, Vitest and the new Playwright tests pass. 4 older content tests fail only against the developer's out-of-date local database. See [progress-phase7.md](progress-phase7.md#part-b-editor-access-and-last-edited-by).
+- Still to do: the new Lambda@Edge and the infrastructure settings (`docs/backlog.md`).

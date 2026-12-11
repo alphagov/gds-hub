@@ -59,6 +59,8 @@ export interface PageViewModel {
    * then shows the preview banner and asks search engines not to index it.
    */
   readonly preview?: PreviewViewModel;
+  /** When the record on the page last changed, and who changed it. Only on read pages for one record. */
+  readonly lastEdited?: LastEditedViewModel | null;
 }
 
 /** What the preview banner needs: the signed payload and where each button posts. */
@@ -384,6 +386,12 @@ export interface RemoveMemberViewModel extends CataloguePageViewModel {
   readonly errors: readonly ErrorSummaryItem[];
   readonly action: string;
   readonly cancel: LinkItem;
+}
+
+/** When a record last changed, for the read pages. */
+export interface LastEditedViewModel {
+  /** For example "Last edited by Jane Smith on 9 December 2026". */
+  readonly text: string;
 }
 
 export interface ErrorViewModel extends PageViewModel {
