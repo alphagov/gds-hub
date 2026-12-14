@@ -19,6 +19,7 @@ A short summary of each completed phase. The full handover for each phase (what 
 | P7a   | User roles in the database         | 2026-12-09 | Code written, checks to run on the host  | [progress-phase7.md](progress-phase7.md)                                         |
 | P7b   | Editor access and last edited by   | 2026-12-10 | Code complete                            | [progress-phase7.md](progress-phase7.md#part-b-editor-access-and-last-edited-by) |
 | P9b   | Read-only long-form pages          | 2026-12-14 | Code written, tests to run on the host   | [progress-phase9b.md](progress-phase9b.md)                                       |
+| P10   | Search                             | 2026-12-14 | Code written, tests to run on the host   | [progress-phase10.md](progress-phase10.md)                                       |
 
 ## Phase 0: Foundations and tooling (2026-11-04)
 
@@ -186,3 +187,11 @@ The Phase 2 schema needs two inputs from the developer. They don't exist yet. Wh
 - `search_index` still filters on `status = 'published'` and the column still defaults to it, so no migration was needed. Dropping the view filter and the column is a two-step follow-up, and the sync must not write `draft`.
 - The seed's draft guide is now published. Tests were moved onto tools, and new tests cover the not-found routes, a stored draft still being shown and the search view filter.
 - **Not run in the sandbox:** `npm test` and `npm run test:e2e` (no Linux native bindings, no database). Lint and typecheck pass. The developer runs the checks on the host. See [progress-phase9b.md](progress-phase9b.md).
+
+## Phase 10: Search (2026-12-14)
+
+- `/search?q=` searches tools, instances, vendors, capabilities, services, business units and policies, guidance and service guides in one ranked list, each result labelled by type. Title matches rank above summary matches, which rank above body matches. Matching words are marked in a snippet.
+- One full-width search box, an input and a button, is in the layout below the navigation on every page (not a menu item). It is a plain `GET`, so it works without JavaScript. The results page shows an h1 "Search results", an h2 with the number of results and the list. A query under two characters (trimmed) is not searched: the server returns 400 with the GOV.UK error summary and inline error, and with JavaScript on a small script shows the same error and sends no request.
+- A search repository is the only code that reads `search_index`; a search service maps each type to its page address, and a compile error stops a new searchable type without one. Contracts and suppliers stay out.
+- Migration `0006` recreates `search_index` without the `published` filter and adds the page type, so results link to the right address. This is step one of dropping `pages.status`.
+- **Not run in the sandbox:** Vitest, Playwright, the migration and the p95 benchmark (no Linux native bindings, no database). Lint and typecheck pass. See [progress-phase10.md](progress-phase10.md).

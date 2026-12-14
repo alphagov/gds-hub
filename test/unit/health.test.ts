@@ -4,6 +4,7 @@ import { silentLogger } from "../../src/lib/logger.js";
 import { fakeCatalogue } from "./catalogue-fixtures.js";
 import { fakeContent } from "./content-fixtures.js";
 import { noRedirects, startApp, testConfig, type RunningApp } from "./helpers.js";
+import { noSearch } from "./search-fixtures.js";
 
 describe("GET /health", () => {
   let running: RunningApp;
@@ -15,6 +16,7 @@ describe("GET /health", () => {
         logger: silentLogger,
         catalogue: fakeCatalogue(),
         content: fakeContent(),
+        search: noSearch,
         redirects: noRedirects,
       }),
     );

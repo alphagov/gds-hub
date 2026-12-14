@@ -7,6 +7,7 @@ import { ERROR_PAGES, TEST_ROUTES } from "../../src/site-map.js";
 import { fakeCatalogue } from "./catalogue-fixtures.js";
 import { fakeContent } from "./content-fixtures.js";
 import { startApp, testConfig, type RunningApp } from "./helpers.js";
+import { noSearch } from "./search-fixtures.js";
 
 let running: RunningApp | undefined;
 
@@ -38,6 +39,7 @@ async function request(
       logger: silentLogger,
       catalogue: fakeCatalogue(),
       content: fakeContent(),
+      search: noSearch,
       redirects,
     }),
   );

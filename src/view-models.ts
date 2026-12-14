@@ -54,6 +54,8 @@ export interface PageViewModel {
   readonly contents?: ContentsViewModel;
   /** The page ends with an error summary: its document title starts with "Error: ". */
   readonly hasError?: boolean;
+  /** Fills the search box at the top of the page, and shows a problem with it. Only the search page sets it. */
+  readonly search?: { readonly query: string; readonly error: string | null };
   /**
    * Set when the page is an editor's preview, not a saved record. The page
    * then shows the preview banner and asks search engines not to index it.
@@ -75,6 +77,45 @@ export interface PreviewViewModel {
 /** Read by layouts/listing.njk. */
 export interface ListingViewModel extends PageViewModel {
   readonly items: readonly LinkItem[];
+}
+
+/** A run of a search result's snippet, with the words that matched marked. */
+export interface SnippetPart {
+  readonly text: string;
+  readonly match: boolean;
+}
+
+export interface SearchResultViewModel {
+  readonly title: string;
+  readonly href: string;
+  /** What the result is, such as "Tool" or "Policy". */
+  readonly kindLabel: string;
+  /** Plain text parts: the template wraps matches in <mark>, so nothing here is HTML. */
+  readonly snippet: readonly SnippetPart[];
+}
+
+/** One item for govukPagination. */
+export interface PaginationItemViewModel {
+  readonly number?: number;
+  readonly href?: string;
+  readonly current?: boolean;
+  readonly ellipsis?: boolean;
+}
+
+export interface PaginationViewModel {
+  readonly items: readonly PaginationItemViewModel[];
+  readonly previous?: { readonly href: string };
+  readonly next?: { readonly href: string };
+}
+
+/** Read by pages/search.njk. The search box itself is in the layout, filled in from `search`. */
+export interface SearchViewModel extends PageViewModel {
+  /** Set when there was a search: how many results there were, in words. Null when nothing was searched. */
+  readonly summary: string | null;
+  readonly results: readonly SearchResultViewModel[];
+  readonly pagination: PaginationViewModel | null;
+  /** What to try when a search finds nothing. */
+  readonly noResultsAdvice: readonly string[];
 }
 
 /** Read by layouts/catalogue.njk. */
@@ -413,6 +454,7 @@ export interface Views {
   "pages/product-team-service.njk": ProductTeamServiceViewModel;
   "pages/business-unit.njk": BusinessUnitViewModel;
   "pages/section.njk": SectionViewModel;
+  "pages/search.njk": SearchViewModel;
   "pages/content-listing.njk": ContentListingViewModel;
   "pages/content-page.njk": ContentPageViewModel;
   "edit/index.njk": EditIndexViewModel;

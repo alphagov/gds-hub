@@ -17,7 +17,7 @@ import { catalogueRouter } from "./routes/catalogue.js";
 import { contentRouter } from "./routes/content.js";
 import { editRouter } from "./routes/edit.js";
 import { healthRouter } from "./routes/health.js";
-import { pagesRouter } from "./routes/pages.js";
+import { searchRouter } from "./routes/search.js";
 import { testOnlyRouter } from "./routes/test-only.js";
 import type { MemberAdminService } from "./services/admin/member-admin-service.js";
 import type { AuditService } from "./services/audit/audit-service.js";
@@ -25,6 +25,7 @@ import type { CatalogueService } from "./services/catalogue/catalogue-service.js
 import type { EditService } from "./services/editing/edit-service.js";
 import { createPreviewService } from "./services/editing/preview-service.js";
 import type { ContentService } from "./services/content/content-service.js";
+import type { SearchService } from "./services/search/search-service.js";
 import type { RedirectService } from "./services/redirects/redirect-service.js";
 
 export interface AppDependencies {
@@ -34,6 +35,8 @@ export interface AppDependencies {
   catalogue: CatalogueService;
   /** The policies and guidance. server.ts builds it from the repositories; tests pass a fake. */
   content: ContentService;
+  /** What the search page finds. server.ts builds it from the repositories; tests pass a fake. */
+  search: SearchService;
   /** Where old addresses now go. server.ts builds it from the repositories; tests pass a fake. */
   redirects: RedirectService;
   /**
@@ -63,6 +66,7 @@ export function createApp({
   logger,
   catalogue,
   content,
+  search,
   redirects,
   lastEdited,
   editing,
@@ -94,7 +98,7 @@ export function createApp({
   app.use(healthRouter(config.version));
   app.use(catalogueRouter(renderer, catalogue, content, lastEdited));
   app.use(contentRouter(renderer, catalogue, content, lastEdited));
-  app.use(pagesRouter(renderer, catalogue));
+  app.use(searchRouter(renderer, search));
   if (editing !== undefined) {
     app.use(
       editRouter(

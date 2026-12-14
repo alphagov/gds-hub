@@ -2,7 +2,9 @@ import type { Response } from "express";
 import nunjucks from "nunjucks";
 import { TEST_MODE_WARNING } from "../editing/test-mode.js";
 import { GOVUK_FRONTEND_DIST, VIEWS_DIR } from "../paths.js";
-import { ASSET_PATHS, documentTitle, HOME_PATH, SERVICE_NAME } from "../site-map.js";
+import { TOO_SHORT_MESSAGE } from "../presenters/search.js";
+import { MIN_QUERY_LENGTH } from "../services/search/search-service.js";
+import { ASSET_PATHS, documentTitle, HOME_PATH, SECTIONS, SERVICE_NAME } from "../site-map.js";
 import type { ViewName, Views } from "../view-models.js";
 import { serviceNavigation, type NavigationItem } from "./navigation.js";
 
@@ -59,6 +61,11 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
       layout: {
         serviceName: SERVICE_NAME,
         homePath: HOME_PATH,
+        search: {
+          path: SECTIONS.search.path,
+          minLength: MIN_QUERY_LENGTH,
+          tooShortMessage: TOO_SHORT_MESSAGE,
+        },
         documentTitle: documentTitle(page.title, page.hasError === true),
         navigation: layout.navigation,
         editNotice: layout.editNotice,

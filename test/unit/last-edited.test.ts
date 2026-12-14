@@ -8,6 +8,7 @@ import type { LastUpdated } from "../../src/services/audit/audit-service.js";
 import { fakeCatalogue } from "./catalogue-fixtures.js";
 import { fakeContent } from "./content-fixtures.js";
 import { noRedirects, startApp, testConfig, type RunningApp } from "./helpers.js";
+import { noSearch } from "./search-fixtures.js";
 
 vi.setConfig({ testTimeout: 30_000 });
 
@@ -60,6 +61,7 @@ describe("the read pages", () => {
         logger: silentLogger,
         catalogue: fakeCatalogue(),
         content: fakeContent(),
+        search: noSearch,
         redirects: noRedirects,
         lastEdited: {
           lastUpdatedBySlug: (type, slug) => {

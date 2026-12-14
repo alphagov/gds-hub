@@ -1,0 +1,51 @@
+{#
+  The search results page. Needs a SearchViewModel. The search box is the one
+  in the layout (views/layouts/base.njk), which is a plain GET so search works
+  without JavaScript. A query that is too short is not searched: the layout
+  shows the problem.
+#}
+{% extends "layouts/base.njk" %}
+
+{% from "govuk/components/pagination/macro.njk" import govukPagination %}
+
+{% block pageContent %}
+  <h1 class="govuk-heading-xl">{{ page.title }}</h1>
+
+  {% if page.summary %}
+    <h2 class="govuk-heading-m" aria-live="polite">{{ page.summary }}</h2>
+    {% if page.results | length %}
+      <ol class="govuk-list app-search-results">
+        {% for result in page.results %}
+          <li class="app-search-results__item">
+            <h3 class="govuk-heading-s govuk-!-margin-bottom-1">
+              <a class="govuk-link" href="{{ result.href }}">{{ result.title }}</a>
+            </h3>
+            <p class="govuk-body-s govuk-hint govuk-!-margin-bottom-1">{{ result.kindLabel }}</p>
+            {% if result.snippet | length %}
+              <p class="govuk-body govuk-!-margin-bottom-0">
+                {%- for part in result.snippet -%}
+                  {%- if part.match %}<mark class="app-search-results__match">{{ part.text }}</mark>{% else %}{{ part.text }}{% endif -%}
+                {%- endfor -%}
+              </p>
+            {% endif %}
+          </li>
+        {% endfor %}
+      </ol>
+      {% if page.pagination %}
+        {{ govukPagination({
+          items: page.pagination.items,
+          previous: page.pagination.previous,
+          next: page.pagination.next
+        }) }}
+      {% endif %}
+    {% elif page.noResultsAdvice | length %}
+      <ul class="govuk-list govuk-list--bullet">
+        {% for advice in page.noResultsAdvice %}
+          <li>{{ advice }}</li>
+        {% endfor %}
+      </ul>
+    {% endif %}
+  {% elif not page.search.error %}
+    <p class="govuk-body">Enter what you are looking for in the search box.</p>
+  {% endif %}
+{% endblock %}

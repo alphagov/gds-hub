@@ -607,12 +607,12 @@ describe("check constraints", () => {
 });
 
 describe("the search index", () => {
-  it("includes every kind of searchable record and only pages with the published status", async () => {
+  it("includes every kind of searchable record and every page, whatever its old status", async () => {
     await db.insert(pages).values({
-      slug: "unlisted-page",
+      slug: "old-draft-page",
       pageType: "general",
-      title: "Unlisted page",
-      bodyMarkdown: "Not for search.",
+      title: "Old draft page",
+      bodyMarkdown: "Stored before pages stopped having a status.",
       status: "draft",
     });
     const rows = await db.select().from(searchIndex);
@@ -631,7 +631,18 @@ describe("the search index", () => {
     ]);
     expect(pageSlugs).toContain("software-approval");
     expect(pageSlugs).toContain("on-call-handbook");
-    expect(pageSlugs).not.toContain("unlisted-page");
+    expect(pageSlugs).toContain("old-draft-page");
+  });
+
+  it("gives a page's type, and no type for other records", async () => {
+    const rows = await db.select().from(searchIndex);
+    const subtypeOf = (slug: string) => rows.find((row) => row.slug === slug)?.entitySubtype;
+
+    expect(subtypeOf("software-approval")).toBe("policy");
+    expect(subtypeOf("on-call-handbook")).toBe("service_guide");
+    expect(rows.filter((row) => row.entityType !== "page").map((row) => row.entitySubtype)).toEqual(
+      rows.filter((row) => row.entityType !== "page").map(() => null),
+    );
   });
 
   it("ranks a title match above a body-only match", async () => {

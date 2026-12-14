@@ -11,6 +11,7 @@ import { createCatalogueService } from "../../src/services/catalogue/catalogue-s
 import { createContentService } from "../../src/services/content/content-service.js";
 import { createEditService } from "../../src/services/editing/edit-service.js";
 import { createRedirectService } from "../../src/services/redirects/redirect-service.js";
+import { createSearchService } from "../../src/services/search/search-service.js";
 import { startApp, testConfig, type RunningApp } from "../unit/helpers.js";
 import { createMigratedTestDatabase, type TestDatabase } from "./test-database.js";
 
@@ -73,6 +74,7 @@ beforeAll(async () => {
       logger: silentLogger,
       catalogue: createCatalogueService(repos),
       content: createContentService(repos),
+      search: createSearchService(repos),
       redirects: createRedirectService(repos),
       editing: {
         identity: createTestModeIdentity(),

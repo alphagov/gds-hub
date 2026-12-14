@@ -30,6 +30,7 @@ import { runInTransaction, type Executor } from "./executor.js";
 import { createMigrationRepository, type MigrationRepository } from "./migration-repository.js";
 import { createRedirectLookup, type RedirectLookup } from "./redirect-lookup-repository.js";
 import { createRepository, type Repository } from "./repository.js";
+import { createSearchRepository, type SearchRepository } from "./search-repository.js";
 import { createUserRepository, type UserRepository } from "./user-repository.js";
 
 export type { ConnectOptions } from "../db/client.js";
@@ -60,6 +61,15 @@ export {
   type MigrationSnapshot,
 } from "./migration-repository.js";
 export type { RedirectLookup } from "./redirect-lookup-repository.js";
+export {
+  LINKABLE_PAGE_TYPES,
+  MATCH_END,
+  MATCH_START,
+  type SearchableEntityType,
+  type SearchHit,
+  type SearchPage,
+  type SearchRepository,
+} from "./search-repository.js";
 export {
   USER_ROLES,
   type UserRecord,
@@ -126,6 +136,8 @@ export interface Repositories extends TransactionRepositories {
   readonly content: ContentReadRepository;
   /** Finds where old addresses now go, for the read pages. */
   readonly redirectLookup: RedirectLookup;
+  /** Searches the search_index view. */
+  readonly search: SearchRepository;
 }
 
 const factories = {
@@ -188,6 +200,7 @@ export function createRepositories(db: Database): Repositories {
     catalogue: createCatalogueReadRepository(db),
     content: createContentReadRepository(db),
     redirectLookup: createRedirectLookup(db),
+    search: createSearchRepository(db),
   };
 }
 

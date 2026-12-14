@@ -64,9 +64,10 @@ describe("createRenderer", () => {
     expect(html).toContain("govuk-service-navigation");
     expect(html).toMatch(/govuk-phase-banner[\s\S]*Beta/);
     expect(html).toContain("govuk-footer");
-    for (const section of SECTION_LIST) {
+    for (const section of SECTION_LIST.filter(({ path }) => path !== SECTIONS.search.path)) {
       expect(linkTo(html, section.path)).toContain("govuk-service-navigation__link");
     }
+    expect(() => linkTo(html, SECTIONS.search.path)).toThrow();
   });
 
   it("shows the service name in the header instead of GOV.UK", async () => {

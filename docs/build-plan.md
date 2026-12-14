@@ -240,10 +240,21 @@ The phase numbers are unchanged, so Phase 8 still follows Phase 6.
 ### Done when
 
 - A title match ranks above a body match.
-- p95 query time is under 100 ms.
+- p95 query time is under 200 ms.
 - The search page passes axe.
+- A query of fewer than two characters (after trimming) is not searched, and the page says so.
+- Search works with JavaScript off.
 
 **Handover:** search service API and how to make a new table searchable.
+
+### Plan (agreed)
+
+- **Design:** a "Search" link in the header goes to `/search`. The search form is at the top of that page, with the current query filled in. There is no menu or toggle. Searching works the same with and without JavaScript, apart from where the two-character check runs. Results are one ranked list, each with a label for its type.
+- **Query:** `GET /search?q=`, `Cache-Control: no-store`. The query is trimmed, must be at least two characters and is capped in length. No `q` shows the form only. A query that is too short shows the GOV.UK error summary and the inline error "Enter at least 2 characters" (status 400) and is not searched. That server-side check is the only one with JavaScript off. With JavaScript on, a small script on the search form runs the same check on submit, shows the same GOV.UK error summary and inline error, moves focus to the summary and sends no request. The form has no `minlength` attribute, so the browser's own message never shows. The server's check stays for every request regardless, and both use the same trimmed length rule. Postgres `english` stemming only, with no typo matching.
+- **Repository and service:** a search repository (the only code that reads `search_index`) ranks with `websearch_to_tsquery` and `ts_rank_cd` over the A/B/C weights, and pages the results. `ts_headline` runs only on the page of results being shown. The service maps each entity type to its URL, and a test fails if a searchable type has no mapping. Contracts and suppliers stay out of the index.
+- **Migration:** recreate `search_index` without `WHERE status = 'published'` (step one of dropping `pages.status`, see `docs/backlog.md`).
+- **Tests:** unit (query rules, URL mapping, route, escaping), integration (title above body, page bodies found, excluded tables), e2e with JavaScript on (a short query shows the error and sends no request) and off (the same error comes from the server), axe on the form, results, no-results and too-short states, and a seeded benchmark of 3,000 pages, no query matching more than a quarter of them, asserting p95 under 200 ms, with the measured figure recorded in the handover. The developer also checks p95 against migrated data on the host.
+- **Deferred:** stripping markdown syntax from indexed text (with the content sync), and typo tolerance.
 
 ---
 

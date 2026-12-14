@@ -12,6 +12,7 @@ import { createAuditService } from "./services/audit/audit-service.js";
 import { createCatalogueService } from "./services/catalogue/catalogue-service.js";
 import { createEditService } from "./services/editing/edit-service.js";
 import { createContentService } from "./services/content/content-service.js";
+import { createSearchService } from "./services/search/search-service.js";
 import { createRedirectService } from "./services/redirects/redirect-service.js";
 
 const SHUTDOWN_TIMEOUT_MS = 10_000;
@@ -55,6 +56,7 @@ const database = connectRepositories(config.databaseUrl, {
 });
 const catalogue = createCatalogueService(database.repositories);
 const content = createContentService(database.repositories);
+const search = createSearchService(database.repositories);
 const redirects = createRedirectService(database.repositories);
 
 const audit = createAuditService(database.repositories);
@@ -94,6 +96,7 @@ const server = createApp({
   logger,
   catalogue,
   content,
+  search,
   redirects,
   lastEdited: audit,
   ...(editing === undefined ? {} : { editing }),

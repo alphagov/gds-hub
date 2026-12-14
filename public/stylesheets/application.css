@@ -37,3 +37,59 @@
 .app-contents [aria-current="page"] {
   font-weight: 700;
 }
+
+/* Search results (views/pages/search.njk). */
+.app-search-results {
+  margin-top: 0;
+}
+
+.app-search-results__item {
+  margin-bottom: 20px;
+}
+
+.app-search-results__match {
+  background-color: #fff7bf;
+  color: inherit;
+  font-weight: bold;
+}
+
+/* The search box on every page (views/layouts/base.njk). */
+.app-site-search {
+  margin-top: 15px;
+  margin-bottom: 20px;
+}
+
+/* Stacked on small screens, side by side from the tablet breakpoint up. */
+.app-site-search__row {
+  display: block;
+}
+
+.app-site-search__input {
+  width: 100%;
+}
+
+.app-site-search .govuk-button {
+  width: 100%;
+  height: 40px;
+  margin-top: 10px;
+  margin-bottom: 0;
+}
+
+@media (min-width: 40.0625em) {
+  .app-site-search__row {
+    display: flex;
+    align-items: flex-end;
+    gap: 10px;
+  }
+
+  .app-site-search__field {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .app-site-search .govuk-button {
+    flex: none;
+    width: auto;
+    margin-top: 0;
+  }
+}

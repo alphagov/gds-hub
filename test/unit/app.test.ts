@@ -14,6 +14,7 @@ import {
 import { fakeCatalogue } from "./catalogue-fixtures.js";
 import { fakeContent } from "./content-fixtures.js";
 import { noRedirects, startApp, testConfig, type RunningApp } from "./helpers.js";
+import { noSearch } from "./search-fixtures.js";
 
 function headingOf(html: string): string | undefined {
   return /<h1[^>]*>([\s\S]*?)<\/h1>/.exec(html)?.[1]?.trim();
@@ -29,6 +30,7 @@ describe("app", () => {
         logger: silentLogger,
         catalogue: fakeCatalogue(),
         content: fakeContent(),
+        search: noSearch,
         redirects: noRedirects,
       }),
     );
@@ -53,15 +55,18 @@ describe("app", () => {
       expect(html).toMatch(new RegExp(`<title[^>]*>\\s*${SERVICE_NAME}\\s*</title>`));
     });
 
-    it("links to every section from the home page", async () => {
+    // Search is a box on every page, not a menu item, and has its own tests.
+    const MENU_SECTIONS = SECTION_LIST.filter(({ path }) => path !== SECTIONS.search.path);
+
+    it("links to every menu section from the home page", async () => {
       const html: string = await (await get(HOME_PATH)).text();
 
-      for (const section of SECTION_LIST) {
+      for (const section of MENU_SECTIONS) {
         expect(html).toContain(`href="${section.path}"`);
       }
     });
 
-    it.each(SECTION_LIST)("renders the $name section page", async (section: Section) => {
+    it.each(MENU_SECTIONS)("renders the $name section page", async (section: Section) => {
       const response: Response = await get(section.path);
       const html: string = await response.text();
 
@@ -90,6 +95,7 @@ describe("app", () => {
         logger: silentLogger,
         catalogue: fakeCatalogue(),
         content: fakeContent(),
+        search: noSearch,
         redirects: noRedirects,
       });
     }
@@ -189,6 +195,7 @@ describe("app", () => {
             logger: silentLogger,
             catalogue: fakeCatalogue(),
             content: fakeContent(),
+            search: noSearch,
             redirects: noRedirects,
           }),
         );

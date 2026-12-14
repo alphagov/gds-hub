@@ -16,6 +16,7 @@ import { fakeCatalogue } from "./catalogue-fixtures.js";
 import { fakeContent } from "./content-fixtures.js";
 import { fakeEditService } from "./editing/edit-fixtures.js";
 import { noRedirects, startApp, testConfig, type RunningApp } from "./helpers.js";
+import { noSearch } from "./search-fixtures.js";
 
 vi.setConfig({ testTimeout: 30_000 });
 
@@ -78,6 +79,7 @@ function app(provider: EditorIdentityProvider) {
     logger: silentLogger,
     catalogue: fakeCatalogue(),
     content: fakeContent(),
+    search: noSearch,
     redirects: noRedirects,
     editing: {
       identity: provider,
@@ -329,7 +331,7 @@ describe("removing a member", () => {
 
     expect(response.status).toBe(200);
     expect($("h1").text()).toContain("Remove Eden Editor");
-    expect($("form").attr("action")).toBe("/admin/members/2/remove");
+    expect($("form[method=post]").attr("action")).toBe("/admin/members/2/remove");
     expect(calls).toEqual([]);
   });
 

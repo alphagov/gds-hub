@@ -37,7 +37,7 @@ export function presentPreviewBanner(
   return {
     text: BANNER_TEXT,
     token,
-    save: { text: "Save and publish", action: editPaths.save(key, id) },
+    save: { text: "Save", action: editPaths.save(key, id) },
     edit: { text: "Continue editing", action: editPaths.continue(key, id) },
   };
 }

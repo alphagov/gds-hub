@@ -6,6 +6,7 @@ import { ERROR_PAGES, SECTIONS } from "../../src/site-map.js";
 import { fakeCatalogue } from "./catalogue-fixtures.js";
 import { fakeContent, mappingTeam, pageDetail } from "./content-fixtures.js";
 import { noRedirects, startApp, testConfig, type RunningApp } from "./helpers.js";
+import { noSearch } from "./search-fixtures.js";
 import type { RedirectService } from "../../src/services/redirects/redirect-service.js";
 
 let running: RunningApp | undefined;
@@ -28,6 +29,7 @@ async function get(
       logger: silentLogger,
       catalogue: fakeCatalogue(),
       content,
+      search: noSearch,
       redirects,
     }),
   );

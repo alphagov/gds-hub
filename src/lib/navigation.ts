@@ -21,10 +21,11 @@ function withoutTrailingSlash(path: string): string {
  * Tools, for example) pass the section instead, and only it is marked.
  */
 export function serviceNavigation(requestPath: string, section?: SectionKey): NavigationItem[] {
+  // Search is not a menu item: it is the search box shown on every page.
   // Express routing is case-insensitive, so /Tools renders the Tools page.
   // Section paths are lower case.
   const path = withoutTrailingSlash(requestPath).toLowerCase();
-  return SECTION_KEYS.map((key) => {
+  return SECTION_KEYS.filter((key) => key !== "search").map((key) => {
     const { name, path: sectionPath } = SECTIONS[key];
     const current = path === sectionPath && (section === undefined || section === key);
     const inside =
