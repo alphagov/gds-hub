@@ -87,6 +87,8 @@ export interface SnippetPart {
 
 export interface SearchResultViewModel {
   readonly title: string;
+  /** The title as plain text parts, with the words that matched marked. */
+  readonly titleParts: readonly SnippetPart[];
   readonly href: string;
   /** What the result is, such as "Tool" or "Policy". */
   readonly kindLabel: string;
@@ -116,6 +118,27 @@ export interface SearchViewModel extends PageViewModel {
   readonly pagination: PaginationViewModel | null;
   /** What to try when a search finds nothing. */
   readonly noResultsAdvice: readonly string[];
+  /** The filters, shown on the search page whatever was searched for. */
+  readonly filters: SearchFiltersViewModel;
+}
+
+/** The filter form: one select for each filter, sent with the words searched for. */
+export interface SearchFiltersViewModel {
+  readonly action: string;
+  /** The words searched for, sent again with the chosen values. */
+  readonly query: string;
+  readonly fields: readonly {
+    readonly id: string;
+    /** The address parameter the select sends. */
+    readonly name: string;
+    readonly label: string;
+    /** The parameters for govukSelect. */
+    readonly items: readonly {
+      readonly value: string;
+      readonly text: string;
+      readonly selected: boolean;
+    }[];
+  }[];
 }
 
 /** Read by layouts/catalogue.njk. */

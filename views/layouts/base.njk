@@ -74,6 +74,8 @@
       </div>
     </form>
   {% endblock %}
+  {# Pages that filter what the search box finds put their filters here, directly below it. #}
+  {% block belowSiteSearch %}{% endblock %}
   {% block breadcrumbs %}
     {% if page.breadcrumbs | length %}
       {{ govukBreadcrumbs({ items: page.breadcrumbs }) }}
@@ -92,10 +94,6 @@
 {% block content %}
   {% set hasContents = page.contents and page.contents.groups | length %}
   {#
-    Shown while the editor is not verified (layout.editNotice): on the editing
-    pages and the error pages that follow them.
-  #}
-  {#
     The search box's problem: shown by the page script for a query that is too
     short, and from the start when the server found it. Hidden otherwise.
   #}
@@ -106,6 +104,10 @@
       disableAutoFocus: not (page.search and page.search.error)
     }) }}
   </div>
+  {#
+    Shown while the editor is not verified (layout.editNotice): on the editing
+    pages and the error pages that follow them.
+  #}
   {% if layout.editNotice %}
     {{ govukWarningText({ text: layout.editNotice, iconFallbackText: "Warning" }) }}
   {% endif %}

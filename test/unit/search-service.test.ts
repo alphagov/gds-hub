@@ -1,34 +1,48 @@
 import { describe, expect, it } from "vitest";
 import { SEARCHABLE_ENTITY_TYPES } from "../../src/db/schema/index.js";
-import type { SearchHit, SearchPage } from "../../src/repositories/index.js";
+import type { SearchFilters, SearchHit, SearchPage } from "../../src/repositories/index.js";
 import {
   createSearchService,
   MAX_QUERY_LENGTH,
   parsePageNumber,
+  parseSearchFilters,
   parseSearchQuery,
+  RESULT_KINDS,
   RESULTS_PER_PAGE,
 } from "../../src/services/search/search-service.js";
 
+/** A hit; unless told otherwise its kind is what the view gives: the entity type, or a page's type. */
 function hit(overrides: Partial<SearchHit> = {}): SearchHit {
+  const base = { entityType: "tool", subtype: null, ...overrides } as const;
   return {
-    entityType: "tool",
     entityId: 1,
-    subtype: null,
     slug: "pipeline-pilot",
     title: "Pipeline Pilot",
+    titleMarked: overrides.title ?? "Pipeline Pilot",
     summary: null,
     snippet: "",
+    kind: base.entityType === "page" ? (base.subtype ?? "") : base.entityType,
+    ...base,
     ...overrides,
   };
 }
 
-function serviceFinding(hits: readonly SearchHit[], total = hits.length) {
-  const asked: { query: string; limit: number; offset: number }[] = [];
+function serviceFinding(
+  hits: readonly SearchHit[],
+  total = hits.length,
+  facets: SearchPage["facets"] = { kind: [] },
+) {
+  const asked: {
+    query: string;
+    limit: number;
+    offset: number;
+    filters: SearchFilters | undefined;
+  }[] = [];
   const service = createSearchService({
     search: {
-      search: (query, { limit, offset }) => {
-        asked.push({ query, limit, offset });
-        const page: SearchPage = { total, hits };
+      search: (query, { limit, offset, filters }) => {
+        asked.push({ query, limit, offset, filters });
+        const page: SearchPage = { total, hits, facets };
         return Promise.resolve(page);
       },
     },
@@ -109,7 +123,7 @@ describe("the search service", () => {
     await service.search("pipeline", 3);
 
     expect(asked).toEqual([
-      { query: "pipeline", limit: RESULTS_PER_PAGE, offset: 2 * RESULTS_PER_PAGE },
+      { query: "pipeline", limit: RESULTS_PER_PAGE, offset: 2 * RESULTS_PER_PAGE, filters: {} },
     ]);
   });
 
@@ -206,5 +220,59 @@ describe("the search service", () => {
 
       expect(results.length, entityType).toBe(left.has(entityType) ? 0 : 1);
     }
+  });
+});
+
+describe("parseSearchFilters", () => {
+  it("accepts each kind of result and nothing else", () => {
+    for (const kind of RESULT_KINDS) expect(parseSearchFilters({ type: kind })).toEqual({ kind });
+    expect(parseSearchFilters({ type: "" })).toEqual({});
+    expect(parseSearchFilters({ type: "ownership_level" })).toEqual({});
+    expect(parseSearchFilters({ type: "tool'; DROP TABLE tools;--" })).toEqual({});
+    expect(parseSearchFilters({ type: ["tool"] })).toEqual({});
+    expect(parseSearchFilters({})).toEqual({});
+  });
+
+  it("ignores parameters that are not filters", () => {
+    expect(parseSearchFilters({ q: "tool", page: "2", kind: "tool" })).toEqual({});
+  });
+});
+
+describe("searching with filters", () => {
+  it("asks the repository for the filters chosen, and says which were applied", async () => {
+    const { service, asked } = serviceFinding([]);
+
+    const found = await service.search("pipeline", 1, { kind: "policy" });
+
+    expect(asked[0]?.filters).toEqual({ kind: "policy" });
+    expect(found.filters).toEqual({ kind: "policy" });
+  });
+
+  it("applies no filter when none is chosen", async () => {
+    const { service } = serviceFinding([]);
+
+    const found = await service.search("pipeline", 1);
+
+    expect(found.filters).toEqual({});
+  });
+
+  it("counts results by value, in the filter's order and leaving out values with none", async () => {
+    const { service } = serviceFinding([], 0, {
+      kind: [
+        { value: "policy", total: 2 },
+        { value: "tool", total: 3 },
+        { value: "guidance", total: 1 },
+        { value: "general", total: 9 },
+        { value: "vendor", total: 0 },
+      ],
+    });
+
+    const found = await service.search("pipeline", 1);
+
+    expect(found.facets.kind).toEqual([
+      { value: "tool", count: 3 },
+      { value: "policy", count: 2 },
+      { value: "guidance", count: 1 },
+    ]);
   });
 });

@@ -57,6 +57,13 @@
       "when": 1794505349069,
       "tag": "0007_search_fuzzy",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1794508949069,
+      "tag": "0008_search_kind",
+      "breakpoints": true
     }
   ]
 }

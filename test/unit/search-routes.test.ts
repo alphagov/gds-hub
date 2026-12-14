@@ -48,7 +48,7 @@ describe("the search box on every page", () => {
     expect(form).toHaveLength(1);
     expect(form.attr("action")).toBe("/search");
     expect(form.attr("method")).toBe("get");
-    expect(form.find("input[name=q]")).toHaveLength(1);
+    expect(form.find("input[name=q]:not([type=hidden])")).toHaveLength(1);
     expect(form.find("label").text()).toContain("Search the GDS Hub");
   });
 
@@ -58,9 +58,9 @@ describe("the search box on every page", () => {
     const { $ } = await get("/search?q=pipeline");
 
     expect($("form[role=search]")).toHaveLength(1);
-    expect($("input[name=q]")).toHaveLength(1);
-    expect($("input[name=q]").attr("id")).toBe("site-search");
-    expect($("input[name=q]").attr("value")).toBe("pipeline");
+    expect($("input[name=q]:not([type=hidden])")).toHaveLength(1);
+    expect($("input[name=q]:not([type=hidden])").attr("id")).toBe("site-search");
+    expect($("input[name=q]:not([type=hidden])").attr("value")).toBe("pipeline");
   });
 
   it("is below the navigation on the search page, as on every other page", async () => {
@@ -100,7 +100,9 @@ describe("the search page", () => {
 
     expect(response.status).toBe(200);
     expect($("h1").text()).toBe("Search results");
-    expect($("form[action='/search'][method=get] input[name=q]")).toHaveLength(1);
+    expect($("form[action='/search'][method=get] input[name=q]:not([type=hidden])")).toHaveLength(
+      1,
+    );
     expect($("form").attr("role")).toBe("search");
     expect($("h2[aria-live]")).toHaveLength(0);
     expect($("[data-app-search-error]").attr("hidden")).toBeDefined();
@@ -126,7 +128,7 @@ describe("the search page", () => {
     expect($(".govuk-error-summary").text()).toContain("Enter at least 2 characters");
     expect($(".govuk-error-summary a").attr("href")).toBe("#site-search");
     expect($("#site-search-error").text()).toContain("Enter at least 2 characters");
-    expect($("input[name=q]").attr("value")).toBe("a");
+    expect($("input[name=q]:not([type=hidden])").attr("value")).toBe("a");
     expect($("title").text()).toMatch(/^\s*Error: /);
     expect($(".app-search-results")).toHaveLength(0);
     expect(search.calls).toEqual([]);
@@ -161,8 +163,8 @@ describe("the search page", () => {
     const { response, $ } = await get("/search?q=%20build%20%20pipeline%20");
 
     expect(response.status).toBe(200);
-    expect(search.calls).toEqual([{ query: "build pipeline", page: 1 }]);
-    expect($("input[name=q]").attr("value")).toBe("build pipeline");
+    expect(search.calls).toEqual([{ query: "build pipeline", page: 1, filters: {} }]);
+    expect($("input[name=q]:not([type=hidden])").attr("value")).toBe("build pipeline");
   });
 
   it("lists the results as links, with what each one is and the matched words marked", async () => {
@@ -192,7 +194,8 @@ describe("the search page", () => {
     expect(items).toHaveLength(2);
     expect(items.first().find("a").attr("href")).toBe("/tools/pipeline-pilot");
     expect(items.first().text()).toContain("Tool");
-    expect(items.first().find("mark").text()).toBe("pipeline");
+    expect(items.first().find("a mark").text()).toBe("Pipeline");
+    expect(items.first().find("p mark").text()).toBe("pipeline");
     expect(items.eq(1).text()).toContain("Policy");
   });
 
@@ -206,7 +209,7 @@ describe("the search page", () => {
       ]),
     );
 
-    const { response, $ } = await get("/search?q=%3Cscript%3E");
+    const { response, $ } = await get("/search?q=%3Cem%3E");
     const html = $.html();
 
     expect(response.status).toBe(200);
@@ -214,7 +217,7 @@ describe("the search page", () => {
     expect($("img[onerror]")).toHaveLength(0);
     expect($("mark").text()).toBe("<b>bold</b>");
     expect(html).not.toContain("<script>alert(1)");
-    expect($("input[name=q]").attr("value")).toBe("<script>");
+    expect($("input[name=q]:not([type=hidden])").attr("value")).toBe("<em>");
   });
 
   it("says so, with advice, when nothing matches", async () => {
@@ -233,10 +236,116 @@ describe("the search page", () => {
 
     const { $ } = await get("/search?q=pipeline&page=2");
 
-    expect(search.calls).toEqual([{ query: "pipeline", page: 2 }]);
+    expect(search.calls).toEqual([{ query: "pipeline", page: 2, filters: {} }]);
     expect($(".govuk-pagination__link[aria-current=page]").text().trim()).toBe("2");
     expect($(".govuk-pagination__next a").attr("href")).toBe("/search?q=pipeline&page=3");
     expect($(".govuk-pagination__prev a").attr("href")).toBe("/search?q=pipeline");
+  });
+
+  it("limits the search to the chosen type, and keeps it in the links and the redirect", async () => {
+    const search = fakeSearch([searchResult()], 2 * RESULTS_PER_PAGE + 5, {
+      kind: [
+        { value: "tool", count: 2 * RESULTS_PER_PAGE + 5 },
+        { value: "policy", count: 3 },
+      ],
+    });
+    await start(search);
+
+    const { $ } = await get("/search?q=pipeline&type=tool&page=2");
+    const past = await fetch(`${running?.baseUrl ?? ""}/search?q=pipeline&type=tool&page=9`, {
+      redirect: "manual",
+    });
+
+    expect(search.calls[0]).toEqual({ query: "pipeline", page: 2, filters: { kind: "tool" } });
+    expect($("h2[aria-live]").text()).toBe(
+      `${2 * RESULTS_PER_PAGE + 5} results for “pipeline” in Tools`,
+    );
+    expect($(".govuk-pagination__next a").attr("href")).toBe("/search?q=pipeline&type=tool&page=3");
+    expect(past.headers.get("location")).toBe("/search?q=pipeline&type=tool&page=3");
+  });
+
+  it("shows a drop-down of types, with All as the default, that sends the words again", async () => {
+    await start(
+      fakeSearch([searchResult()], 5, {
+        kind: [
+          { value: "tool", count: 3 },
+          { value: "policy", count: 2 },
+        ],
+      }),
+    );
+
+    const { $ } = await get("/search?q=pipeline");
+
+    const filter = $("form.app-search-filter");
+    expect(filter.attr("method")).toBe("get");
+    expect(filter.find("input[type=hidden][name=q]").attr("value")).toBe("pipeline");
+    expect(filter.find("select[name=type]")).toHaveLength(1);
+    expect(filter.find("select[name=type]").attr("multiple")).toBeUndefined();
+    expect(filter.find("label[for=search-type]").text().trim()).toBe("Filter by type");
+    expect(
+      filter
+        .find("option")
+        .map((_, option) => $(option).text())
+        .get(),
+    ).toEqual(["All (5)", "Tools (3)", "Policies (2)"]);
+    expect(filter.find("option[selected]").attr("value")).toBe("");
+    expect(filter.find("button").text().trim()).toBe("Apply filter");
+  });
+
+  it("selects the chosen type in the drop-down", async () => {
+    await start(fakeSearch([searchResult()], 3, { kind: [{ value: "tool", count: 3 }] }));
+
+    const { $ } = await get("/search?q=pipeline&type=tool");
+
+    expect($("select[name=type] option[selected]").attr("value")).toBe("tool");
+  });
+
+  it("ignores a type it doesn't know and searches every type", async () => {
+    const search = fakeSearch([searchResult()]);
+    await start(search);
+
+    await get("/search?q=pipeline&type=nonsense");
+    await get("/search?q=pipeline&type=tool&type=policy");
+
+    expect(search.calls).toEqual([
+      { query: "pipeline", page: 1, filters: {} },
+      { query: "pipeline", page: 1, filters: {} },
+    ]);
+  });
+
+  it("sends a type left at All, or one it doesn't know, to the address without it", async () => {
+    await start(fakeSearch([searchResult()]));
+
+    for (const query of ["type=", "type=nonsense"]) {
+      const response = await fetch(`${running?.baseUrl ?? ""}/search?q=pipeline&${query}&page=2`, {
+        redirect: "manual",
+      });
+
+      expect(response.status, query).toBe(302);
+      expect(response.headers.get("location"), query).toBe("/search?q=pipeline&page=2");
+    }
+  });
+
+  it("shows the type filter, below the search box, when nothing was searched", async () => {
+    const search = fakeSearch();
+    await start(search);
+
+    const { $ } = await get("/search");
+
+    expect($("form.app-search-filter select[name=type]")).toHaveLength(1);
+    expect($("form.app-search-filter input[name=q]")).toHaveLength(0);
+    expect(search.calls).toEqual([]);
+  });
+
+  it("lists everything of a type when only the type is chosen", async () => {
+    const search = fakeSearch([searchResult()], 1, { kind: [{ value: "tool", count: 1 }] });
+    await start(search);
+
+    const { $ } = await get("/search?type=tool");
+
+    expect(search.calls).toEqual([{ query: "", page: 1, filters: { kind: "tool" } }]);
+    expect($("h2[aria-live]").text()).toBe("1 result in Tools");
+    expect($(".app-search-results__item")).toHaveLength(1);
   });
 
   it("goes to the first page for a page number that makes no sense", async () => {

@@ -27,6 +27,7 @@ const PAGES: readonly PageUnderTest[] = [
   { name: "policy without sections", path: "/policies/data-retention-for-collaboration-tools" },
   { name: "guide", path: "/guidance/setting-up-a-build-pipeline" },
   { name: "search results for a query", path: "/search?q=software" },
+  { name: "search limited to one type", path: "/search?q=software&type=policy" },
   { name: "search with no results", path: "/search?q=zzzqqxx" },
   { name: "search with a query that is too short", path: "/search?q=a" },
   { name: "edit index", path: "/edit" },

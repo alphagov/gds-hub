@@ -8,6 +8,116 @@ import {
 import { MATCH_END, MATCH_START } from "../../src/repositories/index.js";
 import { searchResult } from "./search-fixtures.js";
 
+describe("a result's title", () => {
+  it("marks the matched words, as plain text parts", () => {
+    const page = presentSearch(
+      { kind: "ok", text: "pipe" },
+      {
+        total: 1,
+        page: 1,
+        pageSize: 10,
+        results: [searchResult({ titleMarked: `${MATCH_START}Pipe${MATCH_END}line Pilot` })],
+        filters: {},
+        facets: { kind: [] },
+      },
+    );
+
+    expect(page.results[0]?.titleParts).toEqual([
+      { text: "Pipe", match: true },
+      { text: "line Pilot", match: false },
+    ]);
+  });
+});
+
+describe("a result's title found from the middle of a word", () => {
+  function titlePartsFor(text: string, title: string): unknown {
+    const page = presentSearch(
+      { kind: "ok", text },
+      {
+        total: 1,
+        page: 1,
+        pageSize: 10,
+        results: [searchResult({ title, titleMarked: title })],
+        filters: {},
+        facets: { kind: [] },
+      },
+    );
+    return page.results[0]?.titleParts;
+  }
+
+  it("marks the typed words wherever they appear, ignoring case", () => {
+    expect(titlePartsFor("re", "Pure Storage")).toEqual([
+      { text: "Pu", match: false },
+      { text: "re", match: true },
+      { text: " Storage", match: false },
+    ]);
+    expect(titlePartsFor("PU", "Pure Storage")).toEqual([
+      { text: "Pu", match: true },
+      { text: "re Storage", match: false },
+    ]);
+  });
+
+  it("marks only the typed characters of a word the database marked whole", () => {
+    const page = presentSearch(
+      { kind: "ok", text: "cha" },
+      {
+        total: 1,
+        page: 1,
+        pageSize: 10,
+        results: [
+          searchResult({
+            title: "Chat tools",
+            titleMarked: `${MATCH_START}Chat${MATCH_END} tools`,
+            snippet: `Talk in a ${MATCH_START}channel${MATCH_END}.`,
+          }),
+        ],
+        filters: {},
+        facets: { kind: [] },
+      },
+    );
+
+    expect(page.results[0]?.titleParts).toEqual([
+      { text: "Cha", match: true },
+      { text: "t tools", match: false },
+    ]);
+    expect(page.results[0]?.snippet).toEqual([
+      { text: "Talk in a ", match: false },
+      { text: "cha", match: true },
+      { text: "nnel.", match: false },
+    ]);
+  });
+
+  it("keeps the database's marks for another form of a word", () => {
+    const page = presentSearch(
+      { kind: "ok", text: "runs" },
+      {
+        total: 1,
+        page: 1,
+        pageSize: 10,
+        results: [
+          searchResult({
+            title: "Running tests",
+            titleMarked: `${MATCH_START}Running${MATCH_END} tests`,
+          }),
+        ],
+        filters: {},
+        facets: { kind: [] },
+      },
+    );
+
+    expect(page.results[0]?.titleParts).toEqual([
+      { text: "Running", match: true },
+      { text: " tests", match: false },
+    ]);
+  });
+
+  it("leaves a title alone when the query has web search syntax", () => {
+    expect(titlePartsFor('"pure storage"', "Pure Storage")).toEqual([
+      { text: "Pure Storage", match: false },
+    ]);
+  });
+});
+
 describe("snippetParts", () => {
   it("splits text at the markers and marks the matched words", () => {
     const parts = snippetParts(
@@ -103,6 +213,8 @@ describe("presentSearch", () => {
       total,
       page: 1,
       pageSize: 10,
+      filters: {},
+      facets: { kind: [] },
       results: total === 0 ? [] : [searchResult()],
     });
 
@@ -115,11 +227,24 @@ describe("presentSearch", () => {
     const query = { kind: "ok", text: "pipeline" } as const;
 
     expect(
-      presentSearch(query, { total: 0, page: 1, pageSize: 10, results: [] }).noResultsAdvice,
+      presentSearch(query, {
+        total: 0,
+        page: 1,
+        pageSize: 10,
+        filters: {},
+        facets: { kind: [] },
+        results: [],
+      }).noResultsAdvice,
     ).not.toEqual([]);
     expect(
-      presentSearch(query, { total: 1, page: 1, pageSize: 10, results: [searchResult()] })
-        .noResultsAdvice,
+      presentSearch(query, {
+        total: 1,
+        page: 1,
+        pageSize: 10,
+        filters: {},
+        facets: { kind: [] },
+        results: [searchResult()],
+      }).noResultsAdvice,
     ).toEqual([]);
   });
 
@@ -130,10 +255,109 @@ describe("presentSearch", () => {
         total: 2,
         page: 1,
         pageSize: 10,
+        filters: {},
+        facets: { kind: [] },
         results: [searchResult({ kind: "policy" }), searchResult({ kind: "service_guide" })],
       },
     );
 
     expect(page.results.map((result) => result.kindLabel)).toEqual(["Policy", "Service guide"]);
+  });
+
+  it("names the chosen type in the count", () => {
+    const query = { kind: "ok", text: "pipeline" } as const;
+    const found = (total: number) => ({
+      total,
+      page: 1,
+      pageSize: 10,
+      results: total === 0 ? [] : [searchResult()],
+      filters: { kind: "tool" },
+      facets: { kind: [] },
+    });
+
+    expect(presentSearch(query, found(0)).summary).toBe(
+      "There are no results for “pipeline” in Tools",
+    );
+    expect(presentSearch(query, found(1)).summary).toBe("1 result for “pipeline” in Tools");
+    expect(presentSearch(query, found(25)).summary).toBe("25 results for “pipeline” in Tools");
+  });
+
+  it("offers All, then each type that has results, with how many", () => {
+    const filter = presentSearch(
+      { kind: "ok", text: "pipeline" },
+      {
+        total: 5,
+        page: 1,
+        pageSize: 10,
+        results: [searchResult()],
+        filters: {},
+        facets: {
+          kind: [
+            { value: "tool", count: 3 },
+            { value: "policy", count: 2 },
+          ],
+        },
+      },
+    ).filters;
+
+    expect(filter.fields[0]?.items).toEqual([
+      { value: "", text: "All (5)", selected: true },
+      { value: "tool", text: "Tools (3)", selected: false },
+      { value: "policy", text: "Policies (2)", selected: false },
+    ]);
+    expect(filter.query).toBe("pipeline");
+  });
+
+  it("selects the chosen type, and keeps it in the list when it has no results", () => {
+    const filter = presentSearch(
+      { kind: "ok", text: "pipeline" },
+      {
+        total: 0,
+        page: 1,
+        pageSize: 10,
+        results: [],
+        filters: { kind: "vendor" },
+        facets: { kind: [{ value: "tool", count: 3 }] },
+      },
+    ).filters;
+
+    expect(filter.fields[0]?.items).toEqual([
+      { value: "", text: "All (3)", selected: false },
+      { value: "vendor", text: "Vendors (0)", selected: true },
+      { value: "tool", text: "Tools (3)", selected: false },
+    ]);
+  });
+
+  it("offers every type, without counts, when nothing was searched", () => {
+    const { filters } = presentSearch({ kind: "none" }, undefined);
+
+    const items = filters.fields[0]?.items ?? [];
+    expect(items[0]).toEqual({ value: "", text: "All", selected: true });
+    expect(items.map((item) => item.value)).toContain("tool");
+    expect(items.every((item) => !item.text.includes("("))).toBe(true);
+  });
+
+  it("counts the results of a type without any words", () => {
+    const page = presentSearch(
+      { kind: "none" },
+      {
+        total: 2,
+        page: 1,
+        pageSize: 10,
+        results: [searchResult()],
+        filters: { kind: "tool" },
+        facets: { kind: [{ value: "tool", count: 2 }] },
+      },
+    );
+
+    expect(page.summary).toBe("2 results in Tools");
+    expect(page.filters.query).toBe("");
+  });
+
+  it("keeps the chosen type in the page links", () => {
+    const links = pagination("ci", 2, 3, { kind: "tool" });
+
+    expect(links?.next?.href).toBe("/search?q=ci&type=tool&page=3");
+    expect(links?.previous?.href).toBe("/search?q=ci&type=tool");
   });
 });

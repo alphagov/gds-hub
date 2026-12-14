@@ -90,3 +90,38 @@ test("without JavaScript the server refuses a query that is too short with the s
   await expect(page.locator(".govuk-error-summary")).toContainText(TOO_SHORT);
   await expect(page.locator("#site-search-error")).toContainText(TOO_SHORT);
 });
+
+test("a reader limits the results to one type and sees only that type", async ({ page }) => {
+  await page.goto("/search?q=software");
+  const filter = page.getByLabel("Filter by type");
+  await expect(filter).toHaveValue("");
+
+  await filter.selectOption("policy");
+  await page.getByRole("button", { name: "Apply filter" }).click();
+
+  await expect(page).toHaveURL(/\/search\?q=software&type=policy$/);
+  await expect(page.getByRole("heading", { level: 2 })).toContainText("in Policies");
+  const items = page.locator(".app-search-results__item");
+  await expect(items.first()).toBeVisible();
+  for (const text of await items.allTextContents()) expect(text).toContain("Policy");
+  await expect(filter).toHaveValue("policy");
+
+  await filter.selectOption("");
+  await page.getByRole("button", { name: "Apply filter" }).click();
+  await expect(page).toHaveURL(/\/search\?q=software$/);
+});
+
+test("a reader lists everything of one type without typing any words", async ({ page }) => {
+  await page.goto("/search");
+  const filter = page.getByLabel("Filter by type");
+  await expect(filter).toBeVisible();
+
+  await filter.selectOption("policy");
+  await page.getByRole("button", { name: "Apply filter" }).click();
+
+  await expect(page).toHaveURL(/\/search\?type=policy$/);
+  await expect(page.getByRole("heading", { level: 2 })).toContainText("in Policies");
+  const items = page.locator(".app-search-results__item");
+  await expect(items.first()).toBeVisible();
+  for (const text of await items.allTextContents()) expect(text).toContain("Policy");
+});

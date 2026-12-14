@@ -190,6 +190,16 @@ describe("searching", () => {
     });
   });
 
+  it("marks the matched words in a title as well as in a snippet", async () => {
+    const found = await repos.search.search("heron", { limit: 50, offset: 0 });
+
+    const marked = found.hits.filter((hit) => hit.titleMarked.includes(MATCH_START));
+    expect(marked.length).toBeGreaterThan(0);
+    for (const hit of marked) {
+      expect(hit.titleMarked.replaceAll(MATCH_START, "").replaceAll(MATCH_END, "")).toBe(hit.title);
+    }
+  });
+
   it("marks the matched words in a snippet, and nothing else", async () => {
     const found = await repos.search.search("bread", FIRST_PAGE);
     const snippet = found.hits[0]?.snippet ?? "";
@@ -209,6 +219,72 @@ describe("searching", () => {
     expect([...first.hits, ...second.hits].map((hit) => hit.slug)).toEqual(
       all.hits.slice(0, 4).map((hit) => hit.slug),
     );
+  });
+
+  it("limits results to one kind, and still counts every kind", async () => {
+    const all = await repos.search.search("heron", { limit: 50, offset: 0 });
+    const tools = await repos.search.search("heron", {
+      limit: 50,
+      offset: 0,
+      filters: { kind: "tool" },
+    });
+
+    expect(tools.hits.length).toBeGreaterThan(0);
+    expect(tools.hits.every((hit) => hit.kind === "tool")).toBe(true);
+    expect(tools.total).toBe(tools.hits.length);
+    expect(tools.total).toBeLessThan(all.total);
+    expect(tools.facets).toEqual(all.facets);
+    expect(all.facets.kind.reduce((sum, row) => sum + row.total, 0)).toBe(all.total);
+  });
+
+  it("ranks a title with the typed letters in the middle of a word above a body match", async () => {
+    await repos.pages.create(
+      {
+        slug: "fathom-notes",
+        title: "Fathom notes",
+        pageType: "guidance",
+        bodyMarkdown: "Notes about a thing.",
+      },
+      actor,
+    );
+    await repos.pages.create(
+      {
+        slug: "plain-ideas",
+        title: "Plain ideas",
+        pageType: "guidance",
+        bodyMarkdown: "Thompson said thompson, thompson and thompson.",
+      },
+      actor,
+    );
+
+    const { slugs } = await slugsFor("thom");
+
+    expect(slugs[0]).toBe("fathom-notes");
+    expect(slugs).toContain("plain-ideas");
+  });
+
+  it("lists every record of a kind, with no marked words, when there are no words", async () => {
+    const found = await repos.search.search("", {
+      limit: 50,
+      offset: 0,
+      filters: { kind: "tool" },
+    });
+
+    expect(found.hits.length).toBeGreaterThan(0);
+    expect(found.total).toBe(found.hits.length);
+    expect(found.hits.every((hit) => hit.kind === "tool")).toBe(true);
+    expect(found.hits.some((hit) => hit.snippet.includes("\uE000"))).toBe(false);
+  });
+
+  it("finds nothing when the chosen kind has no match", async () => {
+    const found = await repos.search.search("heron", {
+      limit: 10,
+      offset: 0,
+      filters: { kind: "no_such_kind" },
+    });
+
+    expect(found.hits).toEqual([]);
+    expect(found.total).toBe(0);
   });
 
   it("gives no results, and the right total, past the last page", async () => {
@@ -259,7 +335,28 @@ describe("searching", () => {
 
     const found = await repos.search.search("secret", FIRST_PAGE);
 
-    expect(found).toEqual({ total: 0, hits: [] });
+    expect(found).toMatchObject({ total: 0, hits: [] });
+  });
+
+  it("ignores marker characters in stored text, so it can't fake a match", async () => {
+    await repos.pages.create(
+      {
+        slug: "marker-page",
+        title: `Fake ${MATCH_START}marked${MATCH_END} title`,
+        pageType: "guidance",
+        bodyMarkdown: `Plain ${MATCH_START}fake${MATCH_END} body about the zebrafish.`,
+      },
+      actor,
+    );
+
+    const found = await repos.search.search("zebrafish", FIRST_PAGE);
+    const hit = found.hits.find((candidate) => candidate.slug === "marker-page");
+
+    expect(hit?.titleMarked).toBe("Fake marked title");
+    expect(hit?.snippet.replaceAll(MATCH_START, "").replaceAll(MATCH_END, "")).toContain(
+      "Plain fake body",
+    );
+    expect(hit?.snippet.split(MATCH_START)).toHaveLength(2);
   });
 
   it("shows a change as soon as it is saved", async () => {

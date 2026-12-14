@@ -65,9 +65,15 @@ export {
   LINKABLE_PAGE_TYPES,
   MATCH_END,
   MATCH_START,
+  plainWords,
   type SearchableEntityType,
   type SearchHit,
   type SearchPage,
+  type SearchFilters,
+  type SearchFilterName,
+  byFilter,
+  SEARCH_FILTER_NAMES,
+  type FacetCount,
   type SearchRepository,
 } from "./search-repository.js";
 export {

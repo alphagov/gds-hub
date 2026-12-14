@@ -72,6 +72,8 @@ describe("search speed", () => {
         await repos.search.search(query, {
           limit: RESULTS_PER_PAGE,
           offset: (run % 3) * RESULTS_PER_PAGE,
+          // Every other run is limited to one kind, as the type filter does.
+          ...(run % 2 === 0 ? {} : { filters: { kind: "policy" } }),
         });
         times.push(performance.now() - started);
       }

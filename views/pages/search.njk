@@ -7,6 +7,28 @@
 {% extends "layouts/base.njk" %}
 
 {% from "govuk/components/pagination/macro.njk" import govukPagination %}
+{% from "govuk/components/select/macro.njk" import govukSelect %}
+{% from "govuk/components/button/macro.njk" import govukButton %}
+
+{% block belowSiteSearch %}
+  {# The filters sit directly under the search box, whether or not anything was searched for. #}
+  {# A plain GET form, so the filters work without JavaScript. #}
+  <form class="app-search-filter" action="{{ page.filters.action }}" method="get">
+    {% if page.filters.query %}<input type="hidden" name="q" value="{{ page.filters.query }}">{% endif %}
+    <div class="app-search-filter__row">
+      {% for field in page.filters.fields %}
+        {{ govukSelect({
+          id: field.id,
+          name: field.name,
+          label: { text: field.label },
+          items: field.items,
+          formGroup: { classes: "govuk-!-margin-bottom-0" }
+        }) }}
+      {% endfor %}
+      {{ govukButton({ text: "Apply filter", classes: "govuk-button--secondary govuk-!-margin-bottom-0" }) }}
+    </div>
+  </form>
+{% endblock %}
 
 {% block pageContent %}
   <h1 class="govuk-heading-xl">{{ page.title }}</h1>
@@ -18,11 +40,15 @@
         {% for result in page.results %}
           <li class="app-search-results__item">
             <h3 class="govuk-heading-s govuk-!-margin-bottom-1">
-              <a class="govuk-link" href="{{ result.href }}">{{ result.title }}</a>
+              <a class="govuk-link" href="{{ result.href }}">
+                {%- for part in result.titleParts -%}
+                  {%- if part.match %}<mark class="app-search-results__match">{{ part.text }}</mark>{% else %}{{ part.text }}{% endif -%}
+                {%- endfor -%}
+              </a>
             </h3>
-            <p class="govuk-body-s govuk-hint govuk-!-margin-bottom-1">{{ result.kindLabel }}</p>
+            <p class="govuk-body-s app-search-results__kind govuk-!-margin-bottom-1">{{ result.kindLabel }}</p>
             {% if result.snippet | length %}
-              <p class="govuk-body govuk-!-margin-bottom-0">
+              <p class="govuk-body-s govuk-!-margin-bottom-0">
                 {%- for part in result.snippet -%}
                   {%- if part.match %}<mark class="app-search-results__match">{{ part.text }}</mark>{% else %}{{ part.text }}{% endif -%}
                 {%- endfor -%}

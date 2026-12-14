@@ -43,14 +43,24 @@
   margin-top: 0;
 }
 
-.app-search-results__item {
-  margin-bottom: 20px;
+.app-search-results > .app-search-results__item {
+  margin-bottom: 15px;
 }
 
-.app-search-results__match {
-  background-color: #fff7bf;
+/* The type of a result. Not govuk-hint, which sets a larger size that wins over govuk-body-s. */
+.app-search-results .app-search-results__kind {
+  color: #505a5f;
+  font-size: 0.875rem;
+  line-height: 1.4285714286;
+}
+
+.app-search-results__match,
+.govuk-link:link .app-search-results__match,
+.govuk-link:visited .app-search-results__match {
+  /* GOV.UK focus colour. The text keeps its colour: the browser's default for mark is black. */
+  background-color: #ffdd00;
   color: inherit;
-  font-weight: bold;
+  font-weight: inherit;
 }
 
 /* The search box on every page (views/layouts/base.njk). */
@@ -92,4 +102,16 @@
     width: auto;
     margin-top: 0;
   }
+}
+
+/* The type filter on the search results page. */
+.app-search-filter {
+  margin-bottom: 30px;
+}
+
+.app-search-filter__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 10px;
 }

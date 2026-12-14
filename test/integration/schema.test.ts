@@ -645,6 +645,17 @@ describe("the search index", () => {
     );
   });
 
+  it("gives each record a kind: its entity type, or for a page its page type", async () => {
+    const rows = await db.select().from(searchIndex);
+    const kindOf = (slug: string) => rows.find((row) => row.slug === slug)?.kind;
+
+    expect(kindOf("software-approval")).toBe("policy");
+    expect(kindOf("on-call-handbook")).toBe("service_guide");
+    for (const row of rows.filter((found) => found.entityType !== "page")) {
+      expect(row.kind, row.slug).toBe(row.entityType);
+    }
+  });
+
   it("ranks a title match above a body-only match", async () => {
     await db.insert(pages).values([
       {

@@ -17,13 +17,19 @@
 - Too-short query: status 400, GOV.UK error summary and inline error "Enter at least 2 characters". With JavaScript on, the script in `public/javascripts/application.js` shows the same summary, moves focus to it and sends nothing. The form has no `minlength`. The server passes the message and the length to the script through data attributes, so there is one source.
 - One ranked list, twenty results a page with GOV.UK pagination. Each result has a type label and a snippet with `<mark>` around matching words.
 - Migration `0007` adds the `pg_trgm` extension and trigram indexes on names and titles. Migration `0006` recreates `search_index` without `WHERE status = 'published'` and adds a last column, `entity_subtype` (the page type for pages, `NULL` otherwise).
+- Type filter: a "Filter by type" drop-down directly under the search box (a plain `GET` form with an "Apply filter" button, so it works without JavaScript). It offers "All" and each kind that has results, with counts, and takes one choice (`type=`). The h2 gives the count and the filter, for example "25 results for “pipeline” in Tools". The choices come from `RESULT_KINDS` in `search-service.ts`, so adding a kind there adds it to the filter. Filters are a list, not a single case: to add another, add a column to `search_index` (a migration), a column in `FILTER_COLUMNS` in the repository, an entry in `SEARCH_FILTERS` and `FILTER_VALUES` in the service and its copy in `FILTER_COPY` in the presenter. The repository gives each filter's counts with the other filters applied, and the form, heading and page links are made from the list.
+- Title highlighting: the repository returns `titleMarked` (`ts_headline` over the title, `HighlightAll=true`, the same private-use markers as snippets). The presenter splits it into `titleParts` and the template wraps matches in `<mark>`, so no HTML comes from the database. Browsing returns the plain title.
+- Result list styling: results are a plain list (`govuk-list`) with a small grey type label under the linked title and 15px between results (`.app-search-results` in `application.css`).
+- Browse mode: with no words and a type chosen, the repository treats every record as a match, in title order, with the first 200 characters as the snippet. See "Filter placement and browsing".
+- Migration `0008` adds a last column, `kind`, to `search_index`: the entity type, or for pages the page type. The repository filters and groups on it, so the service has no table-specific rules. One grouped query gives the count for every kind, and the total for the chosen kind comes from it. A page number past the last page redirects to the last page, so an old link still shows results.
+- `db:reset` now drops `pg_trgm` before the migrations schema, so a reset database can be migrated again.
 - Ownership levels and pages of type `general` or `whats_new` have no read page, so the repository leaves them out rather than showing a result that goes nowhere. This keeps totals and paging correct.
 - Contracts and suppliers are not in the index (commercial information).
 - The old `src/routes/pages.ts` (a placeholder search route) is replaced by `src/routes/search.ts`.
 
 ## Key files
 
-- `drizzle/0007_search_fuzzy.sql` (with journal and snapshot), `drizzle/0006_search_page_type.sql`, `drizzle/meta/_journal.json`, `drizzle/meta/0006_snapshot.json` (written by hand: `db:generate` can't run in the sandbox)
+- `drizzle/0006_search_page_type.sql`, `drizzle/0007_search_fuzzy.sql`, `drizzle/0008_search_kind.sql`, `drizzle/meta/_journal.json`, `drizzle/meta/0006_snapshot.json` to `0008_snapshot.json` (written by hand: `db:generate` can't run in the sandbox)
 - `src/db/schema/search.ts`, `src/repositories/search-repository.ts`
 - `src/services/search/search-service.ts`, `src/presenters/search.ts`, `src/routes/search.ts`, `views/pages/search.njk`
 - `public/javascripts/application.js`, `public/stylesheets/application.css`
@@ -32,7 +38,7 @@
 
 ## Search service API
 
-`createSearchService({ search })` returns `{ search(query, page) }`, for a query that has passed `parseSearchQuery(raw)` (which gives `none`, `too_short` or `ok` with the cleaned text) and a page number from `parsePageNumber`. It gives `{ total, page, results }`, where each result has a `kind`, `title`, `href`, `summary` and a `snippet` made of `{ text, match }` parts. There is no HTML in the snippet: the template adds `<mark>`, so nothing is output unescaped. The ranking is `websearch_to_tsquery('english', q)` with `ts_rank_cd`, then title, type and id for a stable order.
+`createSearchService({ search })` returns `{ search(query, page, filters?) }`, for a query that has passed `parseSearchQuery(raw)` (which gives `none`, `too_short` or `ok` with the cleaned text), a page number from `parsePageNumber` and filters from `parseSearchFilters`. The query may be empty when a filter is given (browsing). It gives `{ total, page, pageSize, results, filters, facets }`, where each result has a `kind`, `title`, `titleMarked`, `href` and a `snippet` made of `{ text, match }` parts. There is no HTML in the snippet: the template adds `<mark>`, so nothing is output unescaped. The ranking is `websearch_to_tsquery('english', q)` with `ts_rank_cd` scaled to under 1 (normalisation 32), plus 1 when every typed word appears in the title or name (including from the middle of a word), then title, type and id for a stable order.
 
 ## How to make a new table searchable
 
@@ -58,7 +64,7 @@
 
 ```sh
 docker compose up -d db
-npm run db:migrate
+npm run db:migrate # applies 0006, 0007 and 0008
 npm run db:seed
 npm run lint && npm run typecheck && npm test && npm run test:e2e
 npm run check:no-migration-data
@@ -78,3 +84,10 @@ No packages are missing. Not run in the sandbox: Vitest, Playwright and anything
 - Strip markdown syntax from indexed page bodies with the content sync (backlog).
 - Typo tolerance for page bodies, if readers need it: trigram indexes on the bodies (backlog).
 - Show matches for contracts and suppliers only if a permitted audience is agreed (Phase 12 or later).
+
+## Filter placement and browsing
+
+- The type filter sits directly below the search box and shows on `/search` with no words typed.
+- With no words, choosing a type lists every record of that type in title order, with the first 200 characters as the snippet and no marked words. The summary reads, for example, "25 results in Tools".
+- An empty or unknown `type` in the address is redirected to the canonical address, so choosing "All" leaves no `type=` behind.
+- If choosing a type seems to do nothing, restart the dev server and run `npm run db:migrate` so migration 0008 (the `kind` column) is applied, then press "Apply filter".
