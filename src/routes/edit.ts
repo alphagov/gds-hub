@@ -364,13 +364,7 @@ export function editRouter(
           values:
             changeSummary === undefined ? parsed.submitted : { ...parsed.submitted, changeSummary },
         });
-        const previewPage = presentPreview(
-          data,
-          presentPreviewBanner(key, change.id, token, {
-            notShownToReaders: data.kind === "pages" && data.notShownToReaders,
-            draft: data.kind === "pages" && data.detail.page.status === "draft",
-          }),
-        );
+        const previewPage = presentPreview(data, presentPreviewBanner(key, change.id, token));
         await renderer.render(res, previewPage.template, previewPage.page);
       }),
     );

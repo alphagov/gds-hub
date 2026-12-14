@@ -26,7 +26,7 @@ async function addVendor(page: Page, name: string, slug: string): Promise<void> 
 }
 
 test("every edit page says you are not signed in", async ({ page }) => {
-  for (const path of ["/edit", "/edit/vendors", "/edit/vendors/new", "/edit/pages/new"]) {
+  for (const path of ["/edit", "/edit/vendors", "/edit/vendors/new", "/edit/tools/new"]) {
     await page.goto(path);
 
     await expect(page.getByText(WARNING).first(), path).toBeVisible();
@@ -39,33 +39,13 @@ test("you can find the edit pages and choose what to edit", async ({ page }) => 
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
   // Tools and Services are also in the service navigation, so look in the page itself.
   const main = page.getByRole("main");
-  for (const label of ["Pages", "Tools", "Instances", "Vendors", "Services"]) {
+  for (const label of ["Tools", "Instances", "Vendors", "Services"]) {
     await expect(main.getByRole("link", { name: label, exact: true })).toBeVisible();
   }
+  await expect(main.getByRole("link", { name: "Pages", exact: true })).toHaveCount(0);
   await main.getByRole("link", { name: "Vendors", exact: true }).click();
   await expect(page).toHaveURL(/\/edit\/vendors$/);
   await expect(page.getByRole("link", { name: /Kestrel Cloud/ })).toBeVisible();
-});
-
-test("an editor adds a policy and readers can read it", async ({ page }) => {
-  const { slug, name } = unique("policy");
-
-  await page.goto("/edit/pages/new");
-  await page.getByLabel("Slug").fill(slug);
-  await page.getByLabel("Title").fill(name);
-  await page.getByLabel("Page type").selectOption("policy");
-  await page.getByLabel("Summary").fill("A short summary typed in a test.");
-  await page.getByLabel("Body").fill("## First section\n\nSome **important** words.");
-  await page.getByLabel("Status").selectOption("published");
-  await page.getByRole("button", { name: "Save" }).click();
-
-  await expect(page.getByText(/created/i).first()).toBeVisible();
-  await expect(page.getByText(WARNING).first()).toBeVisible();
-
-  await page.goto(`/policies/${slug}`);
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText(name);
-  await expect(page.getByRole("heading", { level: 2, name: "First section" })).toBeVisible();
-  await expect(page.getByText("important")).toBeVisible();
 });
 
 test("an editor changes a record and the change shows on the page", async ({ page }) => {
@@ -100,20 +80,13 @@ test("saving without changing anything says there are no changes", async ({ page
   if (test.info().project.use.javaScriptEnabled !== false) expect(posts).toEqual([]);
 });
 
-test("a draft page is saved but not shown to readers", async ({ page }) => {
-  const { slug, name } = unique("draft");
+test("long-form pages can't be edited in the browser", async ({ page }) => {
+  for (const path of ["/edit/pages", "/edit/pages/new"]) {
+    const response = await page.goto(path);
 
-  await page.goto("/edit/pages/new");
-  await page.getByLabel("Slug").fill(slug);
-  await page.getByLabel("Title").fill(name);
-  await page.getByLabel("Page type").selectOption("guidance");
-  await page.getByLabel("Body").fill("Not ready.");
-  await page.getByLabel("Status").selectOption("draft");
-  await page.getByRole("button", { name: "Save" }).click();
-  await expect(page.getByText(/created/i).first()).toBeVisible();
-
-  const response = await page.goto(`/guidance/${slug}`);
-  expect(response?.status()).toBe(404);
+    expect(response?.status(), path).toBe(404);
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Page not found");
+  }
 });
 
 test("the form shows what is wrong and keeps what you typed", async ({ page }) => {

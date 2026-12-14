@@ -1,12 +1,8 @@
 import { z } from "zod";
 import {
-  CONTENT_STATUSES,
   MIGRATION_STATUSES,
-  PAGE_TYPES,
-  READER_PAGE_TYPES,
   TOOL_KINDS,
   instanceFields,
-  pageFields,
   productTeamServiceFields,
   toolFields,
   vendorFields,
@@ -18,10 +14,9 @@ import {
 // here (and a repository, if it has none yet), not new code.
 
 /** The repositories the editing pages read and write. */
-export type EditEntityKey = "pages" | "tools" | "instances" | "vendors" | "services";
+export type EditEntityKey = "tools" | "instances" | "vendors" | "services";
 
-export type EditRepositoryName =
-  "pages" | "tools" | "instances" | "vendors" | "productTeamServices";
+export type EditRepositoryName = "tools" | "instances" | "vendors" | "productTeamServices";
 
 interface FieldBase {
   /** The field's name in the form, and the record's column. */
@@ -47,13 +42,6 @@ interface TextField extends FieldBase {
 /** Several lines of plain text, trimmed. */
 interface TextareaField extends FieldBase {
   readonly kind: "textarea";
-  readonly required?: boolean;
-  readonly rows?: number;
-}
-
-/** Markdown, kept exactly as typed apart from line endings. */
-interface MarkdownField extends FieldBase {
-  readonly kind: "markdown";
   readonly required?: boolean;
   readonly rows?: number;
 }
@@ -101,7 +89,6 @@ interface LinesField extends FieldBase {
 export type EditField =
   | TextField
   | TextareaField
-  | MarkdownField
   | SlugField
   | SelectField
   | ChoiceField
@@ -122,7 +109,6 @@ export interface EditEntity {
   readonly titleField: "name" | "title";
   /** Copy the slug into the `key` column when a record is added (records addressed by both). */
   readonly keyFromSlug?: boolean;
-  readonly publishedAtField?: string;
   readonly fields: readonly EditField[];
   /** Rules that depend on several fields, run once each field is valid on its own. */
   readonly check?: (values: EditValues) => readonly { field: string; message: string }[];
@@ -134,19 +120,6 @@ function options<T extends string>(
 ): { value: T; text: string }[] {
   return values.map((value) => ({ value, text: text[value] }));
 }
-
-const PAGE_TYPE_OPTIONS = options(PAGE_TYPES, {
-  policy: "Policy",
-  service_guide: "Service guide",
-  guidance: "Guidance",
-  general: "General",
-  whats_new: "What’s new",
-});
-
-const CONTENT_STATUS_OPTIONS = options(CONTENT_STATUSES, {
-  draft: "Draft (not shown to readers)",
-  published: "Published",
-});
 
 const MIGRATION_STATUS_OPTIONS = options(MIGRATION_STATUSES, {
   not_started: "Not started",
@@ -160,108 +133,12 @@ const TOOL_KIND_OPTIONS = options(TOOL_KINDS, {
   business: "Business",
 });
 
-const READER_PAGE_TYPE_VALUES: readonly string[] = Object.values(READER_PAGE_TYPES).flat();
-
 const DATE_HINT = "Use the format YYYY-MM-DD, for example 2026-07-15.";
 const URL_HINT = "Start with https:// or http://.";
 const SLUG_HINT =
   "Lower-case words separated by hyphens, for example “device-rules”. It forms the address and can’t be changed later.";
 
 export const EDIT_ENTITIES = {
-  pages: {
-    singular: "page",
-    plural: "Pages",
-    description: "Policies, guidance, service guides and other written pages.",
-    repository: "pages",
-    titleField: "title",
-    publishedAtField: "publishedAt",
-    // Readers can only open some types of page, so any other type stays a draft.
-    check: (values) =>
-      values.status === "published" && !READER_PAGE_TYPE_VALUES.includes(String(values.pageType))
-        ? [
-            {
-              field: "status",
-              message:
-                "Only policies, guidance and service guides can be published for now. Save other types of page as drafts",
-            },
-          ]
-        : [],
-    fields: [
-      { kind: "slug", name: "slug", label: "Slug", hint: SLUG_HINT, schema: pageFields.slug },
-      {
-        kind: "text",
-        name: "title",
-        label: "Title",
-        required: true,
-        maxLength: 255,
-        schema: pageFields.title,
-      },
-      {
-        kind: "select",
-        name: "pageType",
-        label: "Page type",
-        required: true,
-        options: PAGE_TYPE_OPTIONS,
-        schema: pageFields.pageType,
-      },
-      {
-        kind: "textarea",
-        name: "summary",
-        label: "Summary",
-        hint: "A sentence or two, shown above the page.",
-        rows: 3,
-        schema: pageFields.summary,
-      },
-      {
-        kind: "markdown",
-        name: "bodyMarkdown",
-        label: "Body",
-        hint: "Written in markdown.",
-        required: true,
-        rows: 20,
-        schema: z.string().min(1),
-      },
-      {
-        kind: "text",
-        name: "ownerName",
-        label: "Owner",
-        maxLength: 255,
-        schema: pageFields.ownerName,
-      },
-      {
-        kind: "text",
-        name: "ownerContact",
-        label: "Owner contact",
-        hint: "An email address or web address.",
-        schema: pageFields.ownerContact,
-      },
-      {
-        kind: "choice",
-        name: "productTeamServiceId",
-        label: "Product, team or service",
-        hint: "The team that owns the page, if there is one.",
-        source: "services",
-        schema: z.number().int().positive().nullable(),
-      },
-      {
-        kind: "select",
-        name: "status",
-        label: "Status",
-        hint: "Only published pages are shown to readers.",
-        required: true,
-        options: CONTENT_STATUS_OPTIONS,
-        defaultValue: "draft",
-        schema: pageFields.status,
-      },
-      {
-        kind: "date",
-        name: "lastReviewedAt",
-        label: "Last reviewed",
-        hint: DATE_HINT,
-        schema: pageFields.lastReviewedAt,
-      },
-    ],
-  },
   tools: {
     singular: "tool",
     plural: "Tools",

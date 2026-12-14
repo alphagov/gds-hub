@@ -55,9 +55,9 @@ const SECTION_OF: Record<PageRecord["pageType"], ContentSection | undefined> = {
 };
 
 /**
- * A content service over fixed pages. Like the real one, it only gives
- * published pages of the section's types, so tests can include drafts and
- * pages of other types to check a route doesn't show them.
+ * A content service over fixed pages. Like the real one, it only gives pages
+ * of the section's types, so tests can include pages of other types to check a
+ * route doesn't show them.
  */
 export function fakeContent(
   pages: readonly PageDetail[] = [
@@ -68,17 +68,11 @@ export function fakeContent(
       { id: 4, slug: "mapping-quickstart", title: "Mapping quickstart", pageType: "service_guide" },
       mappingTeam,
     ),
-    pageDetail(
-      { id: 5, slug: "draft-guide", status: "draft", pageType: "service_guide" },
-      mappingTeam,
-    ),
     pageDetail({ id: 6, slug: "about-us", title: "About us", pageType: "general" }),
   ],
 ): ContentService {
   const visible = (section: ContentSection) =>
-    pages.filter(
-      ({ page }) => page.status === "published" && SECTION_OF[page.pageType] === section,
-    );
+    pages.filter(({ page }) => SECTION_OF[page.pageType] === section);
   return {
     pages: (section) =>
       Promise.resolve(
@@ -93,7 +87,6 @@ export function fakeContent(
         pages
           .filter(
             ({ page }) =>
-              page.status === "published" &&
               page.pageType === "service_guide" &&
               page.productTeamServiceId === productTeamServiceId,
           )

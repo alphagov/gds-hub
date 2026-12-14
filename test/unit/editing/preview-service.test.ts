@@ -7,7 +7,7 @@ import {
 import type { EditRecordDetail } from "../../../src/services/editing/edit-service.js";
 import { fakeCatalogue, instanceDetail } from "../catalogue-fixtures.js";
 import { fakeContent } from "../content-fixtures.js";
-import { CHANGED_AT, fakeEditService, pageDetail, vendorDetail } from "./edit-fixtures.js";
+import { CHANGED_AT, fakeEditService, vendorDetail } from "./edit-fixtures.js";
 
 // What a preview shows for each kind of record: the typed values in place of
 // the saved ones, everything else as saved, and nothing written. Every name
@@ -28,7 +28,6 @@ const SAVED: Readonly<Record<string, EditRecordDetail>> = {
     1,
   ),
   "services:1": detailOf("Mapping Team", { slug: "mapping-team", name: "Mapping Team" }, 1),
-  "pages:5": pageDetail(),
 };
 
 function setup(catalogue = fakeCatalogue()) {
@@ -223,61 +222,5 @@ describe("previewing a team or service", () => {
     expect(data.detail.productTeamService).toMatchObject({ slug: "new-team", key: "new-team" });
     expect([data.detail.businessUnits, data.detail.instances, data.guides]).toEqual([[], [], []]);
     expect(editing.writes).toEqual([]);
-  });
-});
-
-describe("previewing a content page", () => {
-  const typed: EditValues = {
-    slug: "device-rules",
-    title: "Device rules renamed",
-    pageType: "policy",
-    bodyMarkdown: "## Typed heading",
-    productTeamServiceId: null,
-    status: "draft",
-  };
-
-  it("shows the typed page in its section, as it is typed", async () => {
-    const { service, editing } = setup();
-
-    const data = only(await service.build("pages", 5, typed), "pages");
-
-    expect(data.section).toBe("policies");
-    expect(data.notShownToReaders).toBe(false);
-    expect(data.detail.page).toMatchObject({ title: "Device rules renamed", status: "draft" });
-    expect(data.detail.productTeamService).toBeNull();
-    expect(editing.writes).toEqual([]);
-  });
-
-  it("shows the owning team that was chosen", async () => {
-    const { service } = setup();
-
-    const data = only(
-      await service.build("pages", 5, { ...typed, productTeamServiceId: 1 }),
-      "pages",
-    );
-
-    expect(data.detail.productTeamService).toEqual({
-      id: 1,
-      key: "mapping-team",
-      slug: "mapping-team",
-      name: "Mapping Team",
-    });
-  });
-
-  it("refuses an owning team that no longer exists", async () => {
-    const { service } = setup();
-
-    await expect(
-      service.build("pages", 5, { ...typed, productTeamServiceId: 99 }),
-    ).rejects.toMatchObject(GONE);
-  });
-
-  it("notes a page whose type readers can't see yet", async () => {
-    const { service } = setup();
-
-    const data = only(await service.build("pages", 5, { ...typed, pageType: "general" }), "pages");
-
-    expect(data.notShownToReaders).toBe(true);
-    expect(data.section).toBe("guidance");
   });
 });

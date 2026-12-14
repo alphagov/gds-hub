@@ -30,7 +30,6 @@ export type FormMode = "create" | "update";
 
 const MAX_LINE_LENGTH = 1000;
 const MAX_TEXT_LENGTH = 50_000;
-const MAX_MARKDOWN_LENGTH = 100_000;
 const MAX_LINES = 100;
 const MAX_INTEGER = 2_147_483_647;
 
@@ -92,13 +91,6 @@ function readText(field: EditField, raw: string): Read {
       if (hasControlCharacter(text, true)) return NO_CONTROL_CHARACTERS(field);
       if (text.length > MAX_TEXT_LENGTH) return tooLong(field, MAX_TEXT_LENGTH);
       if (text === "") return isRequired ? required(field) : value(null);
-      return value(text);
-    }
-    case "markdown": {
-      const text = normaliseLineEndings(raw);
-      if (hasControlCharacter(text, true)) return NO_CONTROL_CHARACTERS(field);
-      if (text.length > MAX_MARKDOWN_LENGTH) return tooLong(field, MAX_MARKDOWN_LENGTH);
-      if (text.trim() === "") return isRequired ? required(field) : value(null);
       return value(text);
     }
     case "select": {

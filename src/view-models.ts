@@ -216,7 +216,7 @@ export interface ProductTeamServiceViewModel extends CataloguePageViewModel {
   readonly rows: readonly SummaryRow[];
   readonly instances: readonly LinkItem[];
   readonly capabilities: readonly ProvidedThroughViewModel[];
-  /** The team's published service guides. */
+  /** The team's service guides. */
   readonly guidance: readonly LinkItem[];
 }
 

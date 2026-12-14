@@ -6,7 +6,6 @@ import { parseForm } from "../../../src/editing/form.js";
 // before the database sees it. Values are invented.
 
 const vendors = EDIT_ENTITIES.vendors;
-const pages = EDIT_ENTITIES.pages;
 const instances = EDIT_ENTITIES.instances;
 const services = EDIT_ENTITIES.services;
 const tools = EDIT_ENTITIES.tools;
@@ -22,14 +21,8 @@ function errorsOf(result: ReturnType<typeof parseForm>): Record<string, string> 
 }
 
 describe("the editable entities", () => {
-  it("are pages, tools, instances, vendors and services", () => {
-    expect([...EDIT_ENTITY_KEYS].sort()).toEqual([
-      "instances",
-      "pages",
-      "services",
-      "tools",
-      "vendors",
-    ]);
+  it("are tools, instances, vendors and services", () => {
+    expect([...EDIT_ENTITY_KEYS].sort()).toEqual(["instances", "services", "tools", "vendors"]);
   });
 
   it("each have a label for people and fields with labels", () => {
@@ -133,94 +126,44 @@ describe("parseForm", () => {
   });
 
   it("checks a select against its choices", () => {
-    const base = { slug: "a", title: "T", bodyMarkdown: "Body", status: "published" };
+    const base = { slug: "a", name: "N", toolId: "2" };
 
-    expect(valuesOf(parseForm(pages, { ...base, pageType: "policy" }, "create"))).toMatchObject({
-      pageType: "policy",
-    });
-    expect(errorsOf(parseForm(pages, { ...base, pageType: "other" }, "create"))).toHaveProperty(
-      "pageType",
-    );
     expect(
-      errorsOf(parseForm(pages, { ...base, pageType: "policy", status: "archived" }, "create")),
-    ).toHaveProperty("status");
-  });
-
-  it("only lets a page be published if readers have a page for its type", () => {
-    const base = { slug: "a", title: "T", bodyMarkdown: "Body" };
-
-    for (const pageType of ["policy", "guidance", "service_guide"]) {
-      const result = parseForm(pages, { ...base, pageType, status: "published" }, "create");
-      expect(result.ok, pageType).toBe(true);
-    }
-    for (const pageType of ["general", "whats_new"]) {
-      const published = parseForm(pages, { ...base, pageType, status: "published" }, "create");
-      expect(errorsOf(published), pageType).toHaveProperty("status");
-      const draft = parseForm(pages, { ...base, pageType, status: "draft" }, "create");
-      expect(draft.ok, pageType).toBe(true);
-    }
-  });
-
-  it("keeps markdown as typed, with its line breaks and no trimming of inner space", () => {
-    const body = "## Scope\r\n\r\n- one\r\n- two  \r\n";
-    const values = valuesOf(
-      parseForm(
-        pages,
-        { slug: "a", title: "T", pageType: "policy", status: "draft", bodyMarkdown: body },
-        "create",
-      ),
-    );
-
-    expect(values.bodyMarkdown).toBe("## Scope\n\n- one\n- two  \n");
-  });
-
-  it("refuses an empty page body", () => {
-    const body = {
-      slug: "a",
-      title: "T",
-      pageType: "policy",
-      status: "draft",
-      bodyMarkdown: "  \n ",
-    };
-
-    expect(errorsOf(parseForm(pages, body, "create"))).toHaveProperty("bodyMarkdown");
+      valuesOf(parseForm(instances, { ...base, migrationStatus: "in_progress" }, "create")),
+    ).toMatchObject({ migrationStatus: "in_progress" });
+    expect(
+      errorsOf(parseForm(instances, { ...base, migrationStatus: "other" }, "create")),
+    ).toHaveProperty("migrationStatus");
   });
 
   it("reads dates, and refuses one that isn't a real calendar date", () => {
-    const base = { slug: "a", title: "T", pageType: "policy", status: "draft", bodyMarkdown: "B" };
+    const base = { slug: "a", name: "N" };
 
     expect(
-      valuesOf(parseForm(pages, { ...base, lastReviewedAt: "2026-07-15" }, "create")),
+      valuesOf(parseForm(services, { ...base, lastReviewedAt: "2026-07-15" }, "create")),
     ).toMatchObject({
       lastReviewedAt: "2026-07-15",
     });
-    expect(valuesOf(parseForm(pages, { ...base, lastReviewedAt: "" }, "create"))).toMatchObject({
+    expect(valuesOf(parseForm(services, { ...base, lastReviewedAt: "" }, "create"))).toMatchObject({
       lastReviewedAt: null,
     });
     expect(
-      errorsOf(parseForm(pages, { ...base, lastReviewedAt: "2026-02-30" }, "create")),
+      errorsOf(parseForm(services, { ...base, lastReviewedAt: "2026-02-30" }, "create")),
     ).toHaveProperty("lastReviewedAt");
     expect(
-      errorsOf(parseForm(pages, { ...base, lastReviewedAt: "15/07/2026" }, "create")),
+      errorsOf(parseForm(services, { ...base, lastReviewedAt: "15/07/2026" }, "create")),
     ).toHaveProperty("lastReviewedAt");
   });
 
-  it("turns a chosen record into its id, and no choice into null", () => {
-    const base = { slug: "a", title: "T", pageType: "policy", status: "draft", bodyMarkdown: "B" };
+  it("turns a chosen record into its id, and refuses a choice that isn't a number", () => {
+    const base = { slug: "a", name: "N", migrationStatus: "not_started" };
 
-    expect(
-      valuesOf(parseForm(pages, { ...base, productTeamServiceId: "12" }, "create")),
-    ).toMatchObject({
-      productTeamServiceId: 12,
+    expect(valuesOf(parseForm(instances, { ...base, toolId: "12" }, "create"))).toMatchObject({
+      toolId: 12,
     });
-    expect(
-      valuesOf(parseForm(pages, { ...base, productTeamServiceId: "" }, "create")),
-    ).toMatchObject({
-      productTeamServiceId: null,
-    });
-    expect(
-      errorsOf(parseForm(pages, { ...base, productTeamServiceId: "abc" }, "create")),
-    ).toHaveProperty("productTeamServiceId");
+    expect(errorsOf(parseForm(instances, { ...base, toolId: "abc" }, "create"))).toHaveProperty(
+      "toolId",
+    );
   });
 
   it("requires a tool for an instance", () => {

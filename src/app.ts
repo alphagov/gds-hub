@@ -32,7 +32,7 @@ export interface AppDependencies {
   logger: Logger;
   /** What the read pages show. server.ts builds it from the repositories; tests pass a fake. */
   catalogue: CatalogueService;
-  /** The published policies and guidance. server.ts builds it from the repositories; tests pass a fake. */
+  /** The policies and guidance. server.ts builds it from the repositories; tests pass a fake. */
   content: ContentService;
   /** Where old addresses now go. server.ts builds it from the repositories; tests pass a fake. */
   redirects: RedirectService;

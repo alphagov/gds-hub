@@ -28,7 +28,7 @@ export const pageType = pgEnum("page_type", [
   "whats_new",
 ]);
 
-/** Saves publish straight away in the MVP. Drafts are for later. */
+/** No longer read by the app: every page is shown. Only the search_index view filters on it, until the column is dropped. */
 export const contentStatus = pgEnum("content_status", ["draft", "published"]);
 
 /**

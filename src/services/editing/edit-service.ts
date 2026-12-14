@@ -117,23 +117,6 @@ function valueOf(field: EditField, row: Row): EditValue {
   throw new Error(`the ${field.name} column holds a value the form can't show`);
 }
 
-/**
- * A record with a `publishedAtField` has the time it was first published.
- * Editors don't type it: it is set when the status becomes "published" and
- * left alone after.
- */
-function withPublishedAt(
-  entity: EditEntity,
-  values: EditValues,
-  current: Row | undefined,
-): Readonly<Record<string, EditValue | Date>> {
-  const field = entity.publishedAtField;
-  if (field === undefined || values.status !== "published" || current?.[field] instanceof Date) {
-    return values;
-  }
-  return { ...values, [field]: new Date() };
-}
-
 export function createEditService(repositories: EditRepositories): EditService {
   // The repositories are typed by table. This is the one place they are
   // treated alike, as every editable table is read and written the same way.
@@ -179,22 +162,12 @@ export function createEditService(repositories: EditRepositories): EditService {
 
     create: async (key, values, actor, changeSummary) => {
       const entity: EditEntity = EDIT_ENTITIES[key];
-      const created = await repositoryFor(key).create(
-        withPublishedAt(entity, values, undefined),
-        actor,
-        { changeSummary },
-      );
+      const created = await repositoryFor(key).create(values, actor, { changeSummary });
       return summary(entity, created);
     },
 
     update: async (key, id, values, actor, expectedUpdatedAt, changeSummary) => {
-      const entity: EditEntity = EDIT_ENTITIES[key];
-      const repository = repositoryFor(key);
-      // Only records that track publishing need reading first.
-      const current =
-        entity.publishedAtField === undefined ? undefined : await repository.getById(id);
-      const changes = withPublishedAt(entity, values, current);
-      const { record } = await repository.update(id, changes, actor, {
+      const { record } = await repositoryFor(key).update(id, values, actor, {
         expectedUpdatedAt,
         changeSummary,
       });

@@ -64,16 +64,21 @@ test("a service page lists its guidance", async ({ page }) => {
   await expect(page).toHaveURL(/\/guidance\/setting-up-a-build-pipeline$/);
 });
 
-test("a draft guide is not shown", async ({ page }) => {
+test("a guide for a service is listed and opens", async ({ page }) => {
   await page.goto("/services/incident-response-team");
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Incident Response Team");
-  await expect(page.getByText("On-call handbook")).toHaveCount(0);
+  await page.getByRole("link", { name: "On-call handbook" }).click();
 
-  await page.goto("/guidance");
-  await expect(page.getByText("On-call handbook")).toHaveCount(0);
+  await expect(page).toHaveURL(/\/guidance\/on-call-handbook$/);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("On-call handbook");
+});
 
-  const response = await page.goto("/guidance/on-call-handbook");
-  expect(response?.status()).toBe(404);
+test("pages have no link to edit them", async ({ page }) => {
+  for (const path of ["/policies/software-approval", "/guidance/on-call-handbook"]) {
+    await page.goto(path);
+
+    await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+    await expect(page.locator('a[href^="/edit"]'), path).toHaveCount(0);
+  }
 });
 
 test("a page that doesn't exist shows page not found", async ({ page }) => {

@@ -23,7 +23,7 @@ export const SEARCHABLE_ENTITY_TYPES = [
 export type SearchableEntityType = (typeof SEARCHABLE_ENTITY_TYPES)[number];
 
 /**
- * One row per searchable record (published pages only).
+ * One row per searchable record (pages with status "published", which is every page the app writes).
  *
  * The view and the generated search_vector columns are created by the
  * hand-written migration drizzle/0001_search.sql, not by drizzle-kit, so this

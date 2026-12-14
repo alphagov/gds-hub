@@ -44,29 +44,24 @@ export function vendorDetail(overrides: Partial<EditRecordDetail> = {}): EditRec
   };
 }
 
-export function pageDetail(overrides: Partial<EditRecordDetail> = {}): EditRecordDetail {
+export function toolDetail(overrides: Partial<EditRecordDetail> = {}): EditRecordDetail {
   return {
     id: 5,
-    title: "Device rules",
+    title: "Atlas Maker",
     updatedAt: CHANGED_AT,
     values: {
-      slug: "device-rules",
-      title: "Device rules",
-      pageType: "policy",
-      summary: "What you can connect.",
-      bodyMarkdown: "## Scope\n\nLaptops only.",
-      ownerName: "Information Security",
-      ownerContact: "infosec@example.com",
-      productTeamServiceId: null,
-      status: "published",
-      lastReviewedAt: "2026-07-15",
+      slug: "atlas-maker",
+      name: "Atlas Maker",
+      description: "Draws maps.\n\nWorks offline.",
+      engineeringOrBusinessTool: "engineering",
+      vendorId: 3,
     },
     ...overrides,
   };
 }
 
 /**
- * An edit service with one vendor (id 3) and one page (id 5). Pass overrides
+ * An edit service with one vendor (id 3) and one tool (id 5). Pass overrides
  * to make a method fail or return something else.
  */
 export function fakeEditService(overrides: Partial<EditService> = {}): FakeEditService {
@@ -81,13 +76,13 @@ export function fakeEditService(overrides: Partial<EditService> = {}): FakeEditS
       Promise.resolve(
         entity === "vendors"
           ? [summary(vendorDetail())]
-          : entity === "pages"
-            ? [summary(pageDetail())]
+          : entity === "tools"
+            ? [summary(toolDetail())]
             : [],
       ),
     find: (entity, id) => {
       if (entity === "vendors" && id === 3) return Promise.resolve(vendorDetail());
-      if (entity === "pages" && id === 5) return Promise.resolve(pageDetail());
+      if (entity === "tools" && id === 5) return Promise.resolve(toolDetail());
       return Promise.resolve(undefined);
     },
     choices: (): Promise<Readonly<Record<string, ChoiceOption[]>>> =>

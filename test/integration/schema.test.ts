@@ -607,7 +607,14 @@ describe("check constraints", () => {
 });
 
 describe("the search index", () => {
-  it("includes every kind of searchable record and only published pages", async () => {
+  it("includes every kind of searchable record and only pages with the published status", async () => {
+    await db.insert(pages).values({
+      slug: "unlisted-page",
+      pageType: "general",
+      title: "Unlisted page",
+      bodyMarkdown: "Not for search.",
+      status: "draft",
+    });
     const rows = await db.select().from(searchIndex);
     const kinds = [...new Set(rows.map((row) => row.entityType))].sort();
     const pageSlugs = rows.filter((row) => row.entityType === "page").map((row) => row.slug);
@@ -623,7 +630,8 @@ describe("the search index", () => {
       "vendor",
     ]);
     expect(pageSlugs).toContain("software-approval");
-    expect(pageSlugs).not.toContain("on-call-handbook");
+    expect(pageSlugs).toContain("on-call-handbook");
+    expect(pageSlugs).not.toContain("unlisted-page");
   });
 
   it("ranks a title match above a body-only match", async () => {

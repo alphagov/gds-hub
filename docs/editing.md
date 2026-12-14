@@ -27,22 +27,16 @@ Each edit form posts to `/edit/:entity/preview` (or `/edit/:entity/:id/preview`)
 
 The payload holds the typed text, the kind of record, its id, the actor and the time it was made. It is signed, not encrypted, and is refused if it was changed, is older than 30 minutes, or was made for another actor or record. In test mode every editor is the same actor, so a payload isn’t tied to one person. With `EDIT_MODE=jwt` it is tied to the signed-in editor's email. Values are parsed again with the normal form checks on save. The signing key is `PREVIEW_SIGNING_SECRET` (at least 32 characters), needed whenever editing is on (`EDIT_MODE=test` or `jwt`).
 
-## Drafts
+## Long-form pages
 
-Only pages have drafts. A page's `status` field is `draft` or `published`, and readers only see published pages (`src/repositories/content-read-repository.ts`). Tools, instances, vendors and services have no status: saving one makes it live straight away.
+Policies, guidance, service guides and other long-form pages (the `pages` table) aren't edited in the Hub. Their markdown will live in a separate content repository, where changes are made and reviewed as pull requests. A later phase syncs those files into the database, and the Hub stores the markdown and renders it through `src/lib/markdown.ts`.
 
-A draft is not a separate copy. Each page is one row, and its status is part of that row, so:
-
-- a new page saved as a draft is saved but hidden from readers
-- a draft saved as published goes live, and `publishedAt` is set the first time
-- a published page saved as a draft is taken off the Hub straight away, and its address shows "Page not found" until it is published again. `publishedAt` stays as it was
-- each save replaces the page's text. There is one draft at most, and no draft versions to go back to. The audit log keeps the values before each save, but they can't be restored from the editing pages
-
-Only policies, guidance and service guides can be published for now. Other types of page can only be saved as drafts.
-
-To see a change to a published page without taking it off the Hub, use Preview, which saves nothing. The preview's save button says "Save draft" when the typed status is draft, and "Save and publish" otherwise.
-
-Keeping a page live while a draft of it is worked on, or keeping more than one draft, needs a separate draft or revision record. That is later work ("Draft approval" in `docs/build-plan.md`).
+- `/edit/pages` and every address under it give page not found, with no redirect. There is no page in the edit index and no preview for pages.
+- Every page in the database is shown, with no draft or published state: what is there is what readers see (`src/repositories/content-read-repository.ts`).
+- The `pages.status` column still exists, but the app no longer reads or sets it. Only the `search_index` view filters on it (`status = 'published'`), and the column defaults to `published`, so anything written without a status is searchable. Whatever syncs pages must not write `draft`. A later migration recreates the view without the filter and drops the column (two steps, see `CLAUDE.md`).
+- A page is one row that always holds its latest content, so the read pages and search show the latest version and nothing else. Earlier versions are not copied anywhere else in the Hub: each update writes an `audit_log` entry in the same transaction, with the whole row before and after, the names of the fields that changed, the actor, the time and an optional change summary. The full history of the content is in the content repository. When the audit log is shown to people, it is the source for "what changed and when" (`historyFor("page", id, limit)` in `src/repositories/audit-log-repository.ts`).
+- The sync must pass a change summary on every page write (for example the content repository's commit message, and a link or short SHA), because an entry without one can only say which fields changed. It should use a `system:` actor that names the sync, and only write pages whose content changed, as an update that changes nothing writes no entry.
+- Pages are still written by the data migration loader, through `repos.pages`, and by the seed, which inserts them and writes their audit entries itself.
 
 ## Add a kind of record
 
@@ -51,7 +45,6 @@ Add an entry to `EDIT_ENTITIES` in `src/editing/entities.ts`:
 1. Add the key to `EditEntityKey`, and the repository's name to `EditRepositoryName` if it is new.
 2. Give the entry `singular`, `plural`, `description`, `repository`, `titleField` and `fields`. Each field has a `kind`, the column's `name`, a `label` and a `schema` (reuse the one in `src/validation/catalogue.ts`).
 3. Set `keyFromSlug: true` if the table also has a `key` column that should match the slug.
-4. Set `publishedAtField` to the column's name (for example `"publishedAt"`) if the record has a `status` field and a column for when it was first published. The edit service sets it the first time the status becomes `published` and never changes it after.
 
 The forms, routes, templates, service and index page read this entry, so no other code changes. The repository must exist in `src/repositories/index.ts` and be listed in `EditRepositories`. Add the new kind to the edit pages in `test/e2e/accessibility.spec.ts`.
 
