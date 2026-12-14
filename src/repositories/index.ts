@@ -37,7 +37,12 @@ export type { ConnectOptions } from "../db/client.js";
 // migration's own check of which database it writes to.
 export { UnsafeDatabaseOperationError, assertLocalDatabase } from "../db/local-database.js";
 export type { EntityType } from "../db/entity-types.js";
-export type { AuditAction, AuditEntry, AuditLogRepository } from "./audit-log-repository.js";
+export type {
+  AuditAction,
+  AuditEntry,
+  AuditLogRepository,
+  SluggedEntityType,
+} from "./audit-log-repository.js";
 export type { CatalogueReadRepository } from "./catalogue-read-repository.js";
 export type { ContentReadRepository } from "./content-read-repository.js";
 export {

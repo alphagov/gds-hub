@@ -59,3 +59,67 @@ No packages are missing. The sandbox's `node_modules` has Mac binaries only, so 
 - **Phase 7:** decide what a `viewer` can do beyond reading, and what role the test-mode editor has once roles are enforced.
 - **Not done:** removing `ALLOW_UNAUTHENTICATED_EDITING`. The developer asked for it and no development environment needs it, but the change was blocked in the sandbox. It touches `src/config.ts` and its test, `docker-compose.yml`, `.env.example`, the README and the service Terraform.
 - **Existing gap:** `db:reset` treats edits made in test mode as imported data, because their audit actor starts with `system:`. Not changed.
+
+## Part b: editor access and "last edited by"
+
+**Date:** 2026-12-10
+
+**Status:** code complete. This session ran on the developer's Mac, not in the sandbox. `npm run lint`, `npm run typecheck`, `npm test` (1,284 tests, including the database tests), `npm run db:generate` (no schema changes), `npm run check:no-migration-data` and `npm run check:no-aws-identifiers` all pass. `npm run test:e2e`: 188 passed, 6 skipped and 4 failed. The 4 failures are in `content.spec.ts`. They come from the developer's local database, which was seeded before some seed data existed, and pass against a freshly seeded database. Run `npm run db:reset`, then `npm run test:e2e`, on the host to confirm.
+
+### Done when
+
+Phase 7b has no **Done when** list in `docs/build-plan.md` other than the one added this session. The plan for this part (`docs/plan.md`, steps 0 to 9) is met: token check, role checks, config and start-up, members pages, "last edited by", `dev:token` and `grant-admin`, end-to-end tests and docs. The one difference is that `require-role.test.ts` wasn't added, because `requireRole` is already covered in `test/unit/editing/editor-identity.test.ts`.
+
+### What was built
+
+- **`EDIT_MODE=jwt`.** `src/server.ts` uses `createJwtIdentity` with `createJwtVerifier` when the edit mode is `jwt`, and narrows by mode, so a missing setting can never fall back to test mode. The app doesn't start without the public key, issuer, audience and preview secret.
+- **Members pages** at `/admin/members`, behind `requireRole(identity, "admin")`, with `no-store` and the cross-site write check. Admins can add someone (email, optional name, role), change a role and remove someone after confirming. The rules are in `src/services/admin/member-admin-service.ts`. Admins see a "Manage members" link on `/edit`.
+- **"Last edited by"** on the tool, instance, vendor, service, policy and guidance pages, from `lastUpdatedBySlug` in the audit service, which runs alongside the page's own queries. It shows only the date when the change has no name, or when the system made it.
+- **`npm run dev:token`** (local key pair in the git-ignored `.local-keys/`, issuer `gds-hub-local`, 8-hour tokens, refuses to run in production) and **`npm run grant-admin`** (audited as `system:grant_admin`).
+- **End-to-end tests** against a third app with `EDIT_MODE=jwt`, on its own freshly seeded database `gdshub_e2e_signed_in`, with a key pair made for each run. They cover sign-in, viewer, editor and admin journeys and "last edited by", with and without JavaScript, plus axe on the members and sign-in error pages.
+- **Docs:** `docs/editing.md` recreated (removed in #46, but still linked from the README, `CLAUDE.md` and the code) with the token spec, roles, members, `dev:token`, and `grant-admin`. Also updated the README, `docs/build-plan.md`, `docs/backlog.md`, `.env.example`, `docker-compose.yml` and a comment in `.github/workflows/test.yml`.
+- **Lint fixes** in the part b tests written before this session (`jwt-verifier.test.ts`, `jwt-identity.test.ts`) and an unused `eslint-disable` in `actor.ts`.
+
+### Key files
+
+- `src/server.ts`, `src/app.ts`, `src/routes/admin.ts`, `src/routes/edit.ts`, `src/routes/catalogue.ts`, `src/routes/content.ts`, `src/routes/route-helpers.ts`
+- `src/services/admin/member-admin-service.ts`, `src/services/audit/actor.ts`
+- `src/presenters/admin.ts`, `src/presenters/last-edited.ts`, `src/presenters/edit.ts`, `src/view-models.ts`, `src/site-map.ts`
+- `views/admin/*.njk`, `views/partials/last-edited.njk`, `views/layouts/base.njk`, `views/edit/index.njk`
+- `src/editing/local-tokens.ts`, `src/db/scripts/dev-token.ts`, `src/db/scripts/grant-admin.ts`
+- `playwright.config.ts`, `test/e2e/support/tokens.ts`, `test/e2e/support/serve-signed-in.ts`, `test/e2e/signed-in-*.spec.ts`
+- Tests: `test/unit/admin-routes.test.ts`, `test/unit/last-edited.test.ts`, `test/unit/editing/local-tokens.test.ts`, `test/integration/member-admin.test.ts`, `test/integration/users.test.ts`
+
+### Decisions
+
+- **Self before last admin.** An admin can only ever be the last admin if they are the one making the change, so the "self" rule covers the normal case. The last-admin rule still matters for races, for example two admins removing each other at once. The admins are locked in the transaction (`lockAdmins`), and an integration test checks that one of two simultaneous removals is refused.
+- **Links for your own row stay visible.** The admin's own row is marked "You". Trying to change or remove it shows the reason, rather than hiding the links without saying why.
+- **Removing someone deletes their row.** They become a viewer. The audit log keeps their details.
+- **The signed-in tests use their own database.** The developer's database can be seeded before the `users` seed existed, and `db:seed` refuses a database with data. A fresh database each run, like the migrated-content tests, means the tests don't depend on local state.
+- **The e2e key pair lives in the environment.** Playwright loads its config in the runner and in each worker. The first load makes the pair and puts it in `process.env`, which the workers inherit. It is never written to disk.
+- **"Last edited by" is optional in `createApp`.** Leave it out and the pages say nothing, so existing route tests didn't need changing. `server.ts` always passes the audit service, and a Playwright test checks the result.
+- **`grant-admin` uses a `system:` actor**, as planned. As with edits in test mode, this makes `db:reset` refuse the database afterwards (logged in the backlog).
+
+### Steps to run on the host
+
+```sh
+docker compose up -d db
+npx playwright install chromium   # Playwright 1.65 needs Chromium build 1255
+npm run db:reset                  # the local data is older than the seed; ask before resetting a database you want to keep
+npm run lint && npm run typecheck && npm test && npm run test:e2e
+npm run check:no-migration-data
+npm run check:no-aws-identifiers
+```
+
+To try sign-in by hand: `npm run dev:token -- avery.admin@example.com "Avery Admin"`, add the printed lines to `.env`, restart the app and set the `TOKEN` cookie (see `docs/editing.md`).
+
+### Blockers and missing packages
+
+No packages are missing. Playwright's Chromium build 1255 isn't installed on the host (see Status).
+
+### Follow-ups
+
+- **Phase 7b, infrastructure (in `docs/backlog.md`):** build the new Lambda@Edge to the token spec and attach it to CloudFront. Add the `EDIT_JWT_*` settings to the service Terraform. Run `grant-admin` as a one-off task in development. Agree the token lifetime with the team.
+- **Phase 7:** decide what a `viewer` can do beyond reading.
+- **Later:** remove test mode and `ALLOW_UNAUTHENTICATED_EDITING` once every environment uses `EDIT_MODE=jwt`. Let `db:reset` accept databases whose only `system:` entries are from test mode or `grant-admin`.
+- **Developer to decide:** whether to keep `docs/plan.md` (untracked) or delete it now that part b is built.

@@ -5,13 +5,20 @@ import type { CatalogueService } from "../services/catalogue/catalogue-service.j
 import type { ContentSection, ContentService } from "../services/content/content-service.js";
 import { CONTENT_ROUTES, SECTIONS } from "../site-map.js";
 import type { ContentListingViewModel, ContentPageViewModel } from "../view-models.js";
-import { identifierFrom, page } from "./route-helpers.js";
+import {
+  identifierFrom,
+  lastEditedOf,
+  page,
+  withLastEdited,
+  type LastEditedLookup,
+} from "./route-helpers.js";
 
 /** The policies and guidance read pages: a listing and a page for each. */
 export function contentRouter(
   renderer: Renderer,
   catalogue: CatalogueService,
   content: ContentService,
+  lastEdited?: LastEditedLookup,
 ): Router {
   const router = Router();
 
@@ -31,11 +38,13 @@ export function contentRouter(
     return async (req) => {
       const slug = identifierFrom(req, "slug");
       if (slug === undefined) return undefined;
-      const [found, groups] = await Promise.all([
+      const [found, groups, edited] = await Promise.all([
         content.page(section, slug),
         catalogue.capabilityGroups(),
+        lastEditedOf(lastEdited, "page", slug),
       ]);
-      return found === undefined ? undefined : presentContentPage(section, found, groups);
+      if (found === undefined) return undefined;
+      return withLastEdited(presentContentPage(section, found, groups), edited);
     };
   }
 
