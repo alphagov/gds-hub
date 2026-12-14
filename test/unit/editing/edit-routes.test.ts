@@ -153,7 +153,8 @@ describe("test mode", () => {
 
   it("doesn't show the warning when the editor was verified, so a real provider removes it", async () => {
     const identity: EditorIdentityProvider = {
-      identify: () => Promise.resolve({ actor: systemActor("data_migration"), verified: true }),
+      identify: () =>
+        Promise.resolve({ actor: systemActor("data_migration"), verified: true, role: "editor" }),
     };
 
     const html = await (await get("/edit", { identity })).text();
@@ -164,7 +165,8 @@ describe("test mode", () => {
 
   it("records whichever actor the provider gives, with the request's ID", async () => {
     const identity: EditorIdentityProvider = {
-      identify: () => Promise.resolve({ actor: systemActor("data_migration"), verified: true }),
+      identify: () =>
+        Promise.resolve({ actor: systemActor("data_migration"), verified: true, role: "editor" }),
     };
 
     const { service } = await post("/edit/vendors", VALID_VENDOR, {
@@ -184,7 +186,22 @@ describe("test mode", () => {
     const read = await get("/edit/vendors", { identity });
     const { response, service } = await post("/edit/vendors", VALID_VENDOR, { identity });
 
+    expect(read.status).toBe(401);
+    expect(response.status).toBe(401);
+    expect(service.writes).toEqual([]);
+  });
+
+  it("refuses a viewer, and tells them to ask an admin", async () => {
+    const identity: EditorIdentityProvider = {
+      identify: () =>
+        Promise.resolve({ actor: systemActor("data_migration"), verified: true, role: "viewer" }),
+    };
+
+    const read = await get("/edit/vendors", { identity });
+    const { response, service } = await post("/edit/vendors", VALID_VENDOR, { identity });
+
     expect(read.status).toBe(403);
+    expect(await read.text()).toContain("Ask a GDS Hub admin");
     expect(response.status).toBe(403);
     expect(service.writes).toEqual([]);
   });

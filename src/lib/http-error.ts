@@ -10,3 +10,14 @@ export class HttpError extends Error {
     this.status = status;
   }
 }
+
+/**
+ * A 403 for someone who is signed in but whose role isn't high enough. Its
+ * page tells them to ask a Hub admin, rather than the general 403 page.
+ */
+export class NoPermissionError extends HttpError {
+  constructor() {
+    super(403, "the role is not high enough");
+    this.name = "NoPermissionError";
+  }
+}

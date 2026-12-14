@@ -16,6 +16,10 @@ services:
       ALLOW_UNAUTHENTICATED_EDITING: ${ALLOW_UNAUTHENTICATED_EDITING:-}
       # At least 32 characters. Needed when EDIT_MODE=test. Make your own; never commit it.
       PREVIEW_SIGNING_SECRET: ${PREVIEW_SIGNING_SECRET:-}
+      # Needed when EDIT_MODE=jwt. The key is the public key only (see docs/editing.md).
+      EDIT_JWT_ISSUER: ${EDIT_JWT_ISSUER:-}
+      EDIT_JWT_AUDIENCE: ${EDIT_JWT_AUDIENCE:-}
+      EDIT_JWT_PUBLIC_KEY: ${EDIT_JWT_PUBLIC_KEY:-}
     depends_on:
       db:
         condition: service_healthy

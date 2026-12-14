@@ -1,7 +1,9 @@
 import { z } from "zod";
+import { JwtKeyError, parseRsaPublicKey } from "./editing/jwt-verifier.js";
 
 const LOG_LEVELS = ["debug", "info", "warn", "error"] as const;
-const EDIT_MODES = ["off", "test"] as const;
+const EDIT_MODES = ["off", "test", "jwt"] as const;
+const JWT_SETTINGS = ["EDIT_JWT_PUBLIC_KEY", "EDIT_JWT_ISSUER", "EDIT_JWT_AUDIENCE"] as const;
 
 const configSchema = z.object({
   NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
@@ -21,6 +23,9 @@ const configSchema = z.object({
   DATABASE_USER: z.string().min(1).optional(),
   DATABASE_PASSWORD: z.string().min(1).optional(),
   PREVIEW_SIGNING_SECRET: z.string().min(32, "must be at least 32 characters").optional(),
+  EDIT_JWT_PUBLIC_KEY: z.string().optional(),
+  EDIT_JWT_ISSUER: z.string().min(1).optional(),
+  EDIT_JWT_AUDIENCE: z.string().min(1).optional(),
 });
 
 const DATABASE_PARTS = [
@@ -32,17 +37,36 @@ const DATABASE_PARTS = [
 
 export type LogLevel = (typeof LOG_LEVELS)[number];
 
+/** How the app checks the Lambda@Edge token. */
+export interface JwtConfig {
+  /** The Lambda@Edge public key, as PEM. Never a private key. */
+  readonly publicKey: string;
+  readonly issuer: string;
+  readonly audience: string;
+}
+
 /**
  * Whether people can edit in the browser. "test" switches on editing without
- * checking who is signed in, for releases before sign-in is delivered, and
- * needs the secret that signs previews.
+ * checking who is signed in, for releases before sign-in is delivered. "jwt"
+ * checks the Lambda@Edge token and the person's role on every request. Both
+ * need the secret that signs previews.
  */
 type EditingConfig =
-  | { readonly editMode: "off"; readonly previewSigningSecret?: undefined }
+  | {
+      readonly editMode: "off";
+      readonly previewSigningSecret?: undefined;
+      readonly jwt?: undefined;
+    }
   | {
       readonly editMode: "test";
       /** Signs previews so they can be saved unchanged. */
       readonly previewSigningSecret: string;
+      readonly jwt?: undefined;
+    }
+  | {
+      readonly editMode: "jwt";
+      readonly previewSigningSecret: string;
+      readonly jwt: JwtConfig;
     };
 
 export type Config = EditingConfig & {
@@ -96,13 +120,6 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   }
 
   const databaseUrl = resolveDatabaseUrl(data);
-  let editing: EditingConfig = { editMode: "off" };
-  if (data.EDIT_MODE === "test") {
-    if (data.PREVIEW_SIGNING_SECRET === undefined) {
-      throw new ConfigError(["PREVIEW_SIGNING_SECRET: needed when EDIT_MODE is test"]);
-    }
-    editing = { editMode: "test", previewSigningSecret: data.PREVIEW_SIGNING_SECRET };
-  }
   return Object.freeze({
     nodeEnv: data.NODE_ENV,
     port: data.PORT,
@@ -110,8 +127,45 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     version: data.APP_VERSION,
     trustProxyHops: data.TRUST_PROXY_HOPS,
     databaseUrl,
-    ...editing,
+    ...editingConfig(data),
   });
+}
+
+/** The editing settings, or a ConfigError naming every one that is missing or wrong. */
+function editingConfig(data: ParsedEnv): EditingConfig {
+  if (data.EDIT_MODE === "off") return { editMode: "off" };
+
+  const issues: string[] = [];
+  if (data.PREVIEW_SIGNING_SECRET === undefined) {
+    issues.push(`PREVIEW_SIGNING_SECRET: needed when EDIT_MODE is ${data.EDIT_MODE}`);
+  }
+  if (data.EDIT_MODE === "jwt") {
+    for (const name of JWT_SETTINGS) {
+      if (data[name] === undefined) issues.push(`${name}: needed when EDIT_MODE is jwt`);
+    }
+    if (data.EDIT_JWT_PUBLIC_KEY !== undefined) {
+      try {
+        parseRsaPublicKey(data.EDIT_JWT_PUBLIC_KEY);
+      } catch (error) {
+        // The message describes the key's type, never its value.
+        if (!(error instanceof JwtKeyError)) throw error;
+        issues.push(`EDIT_JWT_PUBLIC_KEY: ${error.message}`);
+      }
+    }
+  }
+  if (issues.length > 0) throw new ConfigError(issues);
+
+  const previewSigningSecret = data.PREVIEW_SIGNING_SECRET ?? "";
+  if (data.EDIT_MODE === "test") return { editMode: "test", previewSigningSecret };
+  return {
+    editMode: "jwt",
+    previewSigningSecret,
+    jwt: {
+      publicKey: data.EDIT_JWT_PUBLIC_KEY ?? "",
+      issuer: data.EDIT_JWT_ISSUER ?? "",
+      audience: data.EDIT_JWT_AUDIENCE ?? "",
+    },
+  };
 }
 
 type ParsedEnv = z.infer<typeof configSchema>;

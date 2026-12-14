@@ -1,5 +1,8 @@
 import { createApp } from "./app.js";
 import { ConfigError, loadConfig, type Config } from "./config.js";
+import type { EditorIdentityProvider } from "./editing/editor-identity.js";
+import { createJwtIdentity } from "./editing/jwt-identity.js";
+import { createJwtVerifier } from "./editing/jwt-verifier.js";
 import { createPreviewSigner } from "./editing/preview-signing.js";
 import { createTestModeIdentity } from "./editing/test-mode.js";
 import { createJsonLogger } from "./lib/logger.js";
@@ -52,18 +55,30 @@ const catalogue = createCatalogueService(database.repositories);
 const content = createContentService(database.repositories);
 const redirects = createRedirectService(database.repositories);
 
-// Editing is off unless EDIT_MODE says otherwise. Test mode doesn't check who
-// is editing. To check, replace createTestModeIdentity() with a provider that
-// verifies the Lambda@Edge JWT (see docs/editing.md).
+/**
+ * Who is editing. Test mode doesn't check: everyone is the same unverified
+ * editor. JWT mode verifies the Lambda@Edge token on every request and reads
+ * the person's role from `users` (see docs/editing.md).
+ */
+function identityFor(settings: Exclude<Config, { editMode: "off" }>): EditorIdentityProvider {
+  return settings.editMode === "jwt"
+    ? createJwtIdentity({
+        verifier: createJwtVerifier(settings.jwt),
+        users: database.repositories.users,
+      })
+    : createTestModeIdentity();
+}
+
+// Editing is off unless EDIT_MODE says otherwise.
 const editing =
-  config.editMode === "test"
-    ? {
-        identity: createTestModeIdentity(),
+  config.editMode === "off"
+    ? undefined
+    : {
+        identity: identityFor(config),
         service: createEditService(database.repositories),
         previewSigner: createPreviewSigner({ secret: config.previewSigningSecret }),
-      }
-    : undefined;
-if (editing !== undefined) {
+      };
+if (config.editMode === "test") {
   logger.warn(
     "editing is on in test mode: nobody is signed in and changes are recorded as unverified",
   );

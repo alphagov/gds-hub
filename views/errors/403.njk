@@ -1,7 +1,12 @@
 {% extends "layouts/content.njk" %}
 
 {% block body %}
-  <p class="govuk-body">If you think you should be able to view this page, contact the team that runs the {{ layout.serviceName }}.</p>
+  {% if page.askAnAdmin %}
+    <p class="govuk-body">You are signed in, but you do not have permission to do this.</p>
+    <p class="govuk-body">Ask a {{ layout.serviceName }} admin to give you access.</p>
+  {% else %}
+    <p class="govuk-body">If you think you should be able to view this page, contact the team that runs the {{ layout.serviceName }}.</p>
+  {% endif %}
   <p class="govuk-body">
     <a class="govuk-link" href="{{ layout.homePath }}">Go to the {{ layout.serviceName }} home page</a>
   </p>

@@ -343,6 +343,8 @@ export interface EditDeleteViewModel extends CataloguePageViewModel {
 export interface ErrorViewModel extends PageViewModel {
   /** Shown on the 500 page so users can quote it. */
   readonly requestId?: string;
+  /** On the 403 page: the person is signed in, and should ask a Hub admin for access. */
+  readonly askAnAdmin?: boolean;
 }
 
 export interface Views {
@@ -364,6 +366,7 @@ export interface Views {
   "edit/form.njk": EditFormViewModel;
   "edit/delete.njk": EditDeleteViewModel;
   "edit/problem.njk": EditProblemViewModel;
+  "errors/401.njk": ErrorViewModel;
   "errors/403.njk": ErrorViewModel;
   "errors/404.njk": ErrorViewModel;
   "errors/500.njk": ErrorViewModel;

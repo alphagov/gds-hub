@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { generateKeyPairSync } from "node:crypto";
 import { ConfigError, loadConfig } from "../../src/config.js";
 
 const validEnv = { DATABASE_URL: "postgres://user:pass@localhost:5432/hub" };
@@ -200,5 +201,63 @@ describe("the preview signing secret", () => {
     );
 
     expect((error as ConfigError).message).not.toContain("leaky-value-123");
+  });
+});
+
+describe("checking the sign-in token", () => {
+  // A key pair made when the tests run, and thrown away after.
+  const { publicKey, privateKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
+  const publicPem = publicKey.export({ type: "spki", format: "pem" }).toString();
+  const jwtMode = {
+    ...validEnv,
+    EDIT_MODE: "jwt",
+    PREVIEW_SIGNING_SECRET: SIGNING_SECRET,
+    EDIT_JWT_PUBLIC_KEY: publicPem,
+    EDIT_JWT_ISSUER: "test-issuer",
+    EDIT_JWT_AUDIENCE: "hub.test",
+  };
+
+  it("is switched on with EDIT_MODE=jwt and its three settings", () => {
+    expect(loadConfig(jwtMode)).toMatchObject({
+      editMode: "jwt",
+      previewSigningSecret: SIGNING_SECRET,
+      jwt: { publicKey: publicPem, issuer: "test-issuer", audience: "hub.test" },
+    });
+  });
+
+  it("names every missing setting, so the app won't start without them", () => {
+    const error = captureError(() =>
+      loadConfig({ ...validEnv, EDIT_MODE: "jwt", EDIT_JWT_ISSUER: "test-issuer" }),
+    ) as ConfigError;
+
+    expect(error).toBeInstanceOf(ConfigError);
+    expect(error.issues.map((issue) => issue.split(":")[0])).toEqual([
+      "PREVIEW_SIGNING_SECRET",
+      "EDIT_JWT_PUBLIC_KEY",
+      "EDIT_JWT_AUDIENCE",
+    ]);
+  });
+
+  it("refuses a private key, and never repeats it", () => {
+    const privatePem = privateKey.export({ type: "pkcs8", format: "pem" }).toString();
+    const error = captureError(() =>
+      loadConfig({ ...jwtMode, EDIT_JWT_PUBLIC_KEY: privatePem }),
+    ) as ConfigError;
+
+    expect(error.issues).toEqual(["EDIT_JWT_PUBLIC_KEY: must be a PEM public key"]);
+    expect(error.message).not.toContain(privatePem.slice(40, 80));
+  });
+
+  it("refuses text that is not a key", () => {
+    expect(() => loadConfig({ ...jwtMode, EDIT_JWT_PUBLIC_KEY: "not-a-key" })).toThrow(ConfigError);
+  });
+
+  it("isn't needed in test mode", () => {
+    const config = loadConfig({
+      ...validEnv,
+      EDIT_MODE: "test",
+      PREVIEW_SIGNING_SECRET: SIGNING_SECRET,
+    });
+    expect(config.jwt).toBeUndefined();
   });
 });

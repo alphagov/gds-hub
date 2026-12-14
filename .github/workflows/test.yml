@@ -147,8 +147,10 @@ jobs:
 
       # playwright.config.ts builds and starts the server itself (webServer).
       # It also starts a second one on a database it creates, gdshub_e2e_migrated,
-      # loaded from the synthetic migration fixtures. The Postgres user above can
-      # create databases, so this step needs nothing more.
+      # loaded from the synthetic migration fixtures, and a third with sign-in
+      # switched on, on gdshub_e2e_signed_in, loaded from the seed. Its tokens
+      # are signed with a key pair made for the run and never written down. The
+      # Postgres user above can create databases, so this step needs nothing more.
       - run: npm run test:e2e
 
       # Artifacts and logs on a public repo can be downloaded by anyone signed in

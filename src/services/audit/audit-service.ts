@@ -25,8 +25,10 @@ export interface RecentChangesOptions {
 /** When a record last changed, and who changed it. */
 export interface LastUpdated {
   readonly at: Date;
-  /** The editor's email, or a system actor such as "system:data_migration". */
+  /** The editor's name, or their email when the change has no name, or a system actor. */
   readonly by: string;
+  /** The editor's email, or a system actor such as "system:data_migration". */
+  readonly subject: string;
   readonly action: AuditAction;
 }
 
@@ -77,7 +79,12 @@ export function createAuditService(
     async lastUpdated(entityType, entityId) {
       const [latest] = await auditLog.historyFor(entityType, entityId, 1);
       if (latest === undefined) return undefined;
-      return { at: latest.createdAt, by: latest.actorName, action: latest.action };
+      return {
+        at: latest.createdAt,
+        by: latest.actorName,
+        subject: latest.actorSubject,
+        action: latest.action,
+      };
     },
   };
 }

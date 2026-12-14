@@ -6,10 +6,12 @@ import {
   TEST_MODE_WARNING,
 } from "../../../src/editing/test-mode.js";
 import {
-  requireEditor,
+  hasRole,
+  requireRole,
   type EditorIdentityProvider,
 } from "../../../src/editing/editor-identity.js";
-import { HttpError } from "../../../src/lib/http-error.js";
+import { HttpError, NoPermissionError } from "../../../src/lib/http-error.js";
+import type { UserRole } from "../../../src/repositories/index.js";
 import { assertValidActor, systemActor } from "../../../src/services/audit/actor.js";
 import { startApp, type RunningApp } from "../helpers.js";
 
@@ -32,13 +34,37 @@ describe("test mode identity", () => {
     }).not.toThrow();
   });
 
+  it("is an editor, never an admin", async () => {
+    const identity = await createTestModeIdentity().identify(NO_HEADERS);
+
+    expect(identity?.role).toBe("editor");
+  });
+
   it("says plainly that nobody is signed in", () => {
     expect(TEST_MODE_WARNING).toMatch(/test mode/i);
     expect(TEST_MODE_WARNING).toMatch(/not signed in/i);
   });
 });
 
-describe("requireEditor", () => {
+describe("hasRole", () => {
+  it.each<[UserRole, UserRole, boolean]>([
+    ["viewer", "editor", false],
+    ["editor", "editor", true],
+    ["admin", "editor", true],
+    ["editor", "admin", false],
+    ["admin", "admin", true],
+    ["viewer", "viewer", true],
+  ])("a %s meets a minimum of %s: %s", (role, minimum, expected) => {
+    expect(hasRole(role, minimum)).toBe(expected);
+  });
+
+  it("refuses a role it doesn't know", () => {
+    expect(hasRole("owner", "viewer")).toBe(false);
+    expect(hasRole(undefined, "viewer")).toBe(false);
+  });
+});
+
+describe("requireRole", () => {
   let running: RunningApp | undefined;
 
   afterEach(async () => {
@@ -46,8 +72,8 @@ describe("requireEditor", () => {
     running = undefined;
   });
 
-  /** Makes one real request through requireEditor and reports what the route and error handler saw. */
-  async function request(provider: EditorIdentityProvider) {
+  /** Makes one real request through requireRole and reports what the route and error handler saw. */
+  async function request(provider: EditorIdentityProvider, minimum: UserRole = "editor") {
     const seen: { editor: unknown; error: unknown; reached: boolean } = {
       editor: undefined,
       error: undefined,
@@ -58,7 +84,7 @@ describe("requireEditor", () => {
       res.locals.requestId = "abc-123";
       next();
     });
-    app.use(requireEditor(provider));
+    app.use(requireRole(provider, minimum));
     app.get("/", (_req, res) => {
       seen.reached = true;
       seen.editor = res.locals.editor;
@@ -75,7 +101,8 @@ describe("requireEditor", () => {
 
   it("puts the editor, with the request's ID on their actor, where routes read it", async () => {
     const provider: EditorIdentityProvider = {
-      identify: () => Promise.resolve({ actor: systemActor("data_migration"), verified: true }),
+      identify: () =>
+        Promise.resolve({ actor: systemActor("data_migration"), verified: true, role: "editor" }),
     };
 
     const result = await request(provider);
@@ -83,17 +110,55 @@ describe("requireEditor", () => {
     expect(result.status).toBe(200);
     expect(result.editor).toMatchObject({
       verified: true,
+      role: "editor",
       actor: { email: "system:data_migration", requestId: "abc-123" },
     });
   });
 
-  it("refuses a request the provider can't identify, so a real provider can say no", async () => {
+  it("refuses with a 401 a request the provider can't identify", async () => {
     const provider: EditorIdentityProvider = { identify: () => Promise.resolve(undefined) };
 
     const result = await request(provider);
 
-    expect(result.status).toBe(403);
+    expect(result.status).toBe(401);
     expect(result.error).toBeInstanceOf(HttpError);
+    expect(result.reached).toBe(false);
+  });
+
+  it("refuses with a 403 someone whose role is too low", async () => {
+    const provider: EditorIdentityProvider = {
+      identify: () =>
+        Promise.resolve({ actor: systemActor("data_migration"), verified: true, role: "viewer" }),
+    };
+
+    const result = await request(provider);
+
+    expect(result.status).toBe(403);
+    expect(result.error).toBeInstanceOf(NoPermissionError);
+    expect(result.reached).toBe(false);
+  });
+
+  it("refuses an editor where an admin is needed", async () => {
+    const provider: EditorIdentityProvider = {
+      identify: () =>
+        Promise.resolve({ actor: systemActor("data_migration"), verified: true, role: "editor" }),
+    };
+
+    const result = await request(provider, "admin");
+
+    expect(result.status).toBe(403);
+    expect(result.reached).toBe(false);
+  });
+
+  it("refuses a role it doesn't know", async () => {
+    const provider = {
+      identify: () =>
+        Promise.resolve({ actor: systemActor("data_migration"), verified: true, role: "owner" }),
+    } as unknown as EditorIdentityProvider;
+
+    const result = await request(provider, "viewer");
+
+    expect(result.status).toBe(403);
     expect(result.reached).toBe(false);
   });
 
@@ -110,7 +175,11 @@ describe("requireEditor", () => {
 
   it("asks the provider on every request", async () => {
     const identify = vi.fn(() =>
-      Promise.resolve({ actor: systemActor("data_migration"), verified: false }),
+      Promise.resolve({
+        actor: systemActor("data_migration"),
+        verified: false,
+        role: "editor" as const,
+      }),
     );
 
     await request({ identify });

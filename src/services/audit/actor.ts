@@ -1,18 +1,22 @@
 /**
  * Who made a change, as recorded in every audit_log entry.
  *
- * In the MVP `email` is the editor's email address from the verified
- * Lambda@Edge JWT, or a system actor such as "system:data_migration". It is
- * stored as both actor_name and actor_subject.
+ * `email` is the editor's email address from the verified Lambda@Edge JWT, or
+ * a system actor such as "system:data_migration". It is stored as
+ * actor_subject. actor_name is the editor's name when the token has one, and
+ * the email otherwise.
  */
 export interface Actor {
   readonly email: string;
+  /** The editor's name from the verified token, if it has one. Never set for a system actor. */
+  readonly name?: string;
   /** The request that made the change, for tracing it in the logs. */
   readonly requestId?: string;
 }
 
 export interface ActorInput {
   readonly email: string;
+  readonly name?: string | undefined;
   readonly requestId?: string | undefined;
 }
 
@@ -30,6 +34,10 @@ export const DATA_MIGRATION_ACTOR_EMAIL = SYSTEM_ACTORS.data_migration;
 
 /** The length of audit_log.actor_name and actor_subject. */
 const MAX_EMAIL_LENGTH = 255;
+/** The length of audit_log.actor_name and users.display_name. */
+export const MAX_NAME_LENGTH = 255;
+// Control characters, including line breaks, never belong in a name.
+const CONTROL_CHARACTERS = /[\u0000-\u001f\u007f-\u009f]/;
 const SYSTEM_PREFIX = "system:";
 // Deliberately loose: the address has already been checked by Google sign-in.
 // This only stops values that are clearly not an email address.
@@ -59,15 +67,34 @@ function checkedRequestId(requestId: string | undefined): string | undefined {
   return requestId;
 }
 
-function actor(email: string, requestId: string | undefined): Actor {
+/**
+ * A person's name, trimmed and with runs of spaces made single, or undefined
+ * if there is none. Throws ActorError if it is too long or has control characters.
+ */
+export function normaliseName(name: string | undefined): string | undefined {
+  if (name === undefined) return undefined;
+  const tidied = name.trim().replace(/\s+/g, " ");
+  if (tidied === "") return undefined;
+  if (tidied.length > MAX_NAME_LENGTH || CONTROL_CHARACTERS.test(tidied)) {
+    throw new ActorError("the actor's name is not valid");
+  }
+  return tidied;
+}
+
+function actor(email: string, requestId: string | undefined, name?: string): Actor {
   const checked = checkedRequestId(requestId);
-  return checked === undefined ? { email } : { email, requestId: checked };
+  return {
+    email,
+    ...(name === undefined ? {} : { name }),
+    ...(checked === undefined ? {} : { requestId: checked }),
+  };
 }
 
 /**
- * The actor for an editor. The email is trimmed and lower-cased. Throws
- * ActorError if it isn't an email address, is too long for the audit log, or
- * claims to be a system actor.
+ * The actor for an editor. The email is trimmed and lower-cased, and the name
+ * tidied (see normaliseName). Throws ActorError if the email isn't an email
+ * address, is too long for the audit log, or claims to be a system actor, or
+ * if the name isn't valid.
  */
 export function createActor(input: ActorInput): Actor {
   const email = input.email.trim().toLowerCase();
@@ -77,7 +104,7 @@ export function createActor(input: ActorInput): Actor {
   if (!isEditorEmail(email)) {
     throw new ActorError("the actor's email address is missing or not valid");
   }
-  return actor(email, input.requestId);
+  return actor(email, input.requestId, normaliseName(input.name));
 }
 
 /** The actor for a change made by the system itself, such as the data migration. */
@@ -93,8 +120,12 @@ export function systemActor(
  * Accepts an editor's email address or a known system actor.
  */
 export function assertValidActor(value: Actor): void {
-  if (!isEditorEmail(value.email) && !SYSTEM_ACTOR_EMAILS.has(value.email)) {
+  const isEditor = isEditorEmail(value.email);
+  if (!isEditor && !SYSTEM_ACTOR_EMAILS.has(value.email)) {
     throw new ActorError("the actor's email address is missing or not valid");
+  }
+  if (value.name !== undefined && (!isEditor || normaliseName(value.name) !== value.name)) {
+    throw new ActorError("the actor's name is not valid");
   }
   checkedRequestId(value.requestId);
 }
