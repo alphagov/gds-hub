@@ -1,4 +1,4 @@
-import { eq } from "drizzle-orm";
+import { asc, eq } from "drizzle-orm";
 import { users } from "../db/schema/index.js";
 import { toRepositoryError } from "./errors.js";
 import type { Executor } from "./executor.js";
@@ -11,10 +11,16 @@ export type UserRole = (typeof USER_ROLES)[number];
 
 export type UserRecord = RecordOf<typeof users>;
 
-/** The `users` table: the audited reads and writes every table has, plus a lookup by email. */
+/** The `users` table: the audited reads and writes every table has, plus lookups by email and role. */
 export interface UserRepository extends Repository<typeof users> {
   /** The person with this email address, matched without regard to case. */
   getByEmail(email: string): Promise<UserRecord | undefined>;
+  /**
+   * Every admin, locked until the transaction ends. Call it inside
+   * transaction() before removing or demoting an admin, so two admins can't
+   * each remove the other and leave nobody to manage access.
+   */
+  lockAdmins(): Promise<UserRecord[]>;
 }
 
 const base = createRepository(users, "user");
@@ -40,5 +46,15 @@ export function createUserRepository(executor: Executor): UserRepository {
           .where(eq(users.email, email.trim().toLowerCase()));
         return row;
       }),
+
+    lockAdmins: () =>
+      read(() =>
+        executor
+          .select()
+          .from(users)
+          .where(eq(users.role, "admin"))
+          .orderBy(asc(users.id))
+          .for("update"),
+      ),
   };
 }

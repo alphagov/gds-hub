@@ -142,6 +142,7 @@ export function editRouter(
   service: EditService,
   signer: PreviewSigner,
   previews: PreviewService,
+  options: { readonly canManageMembers?: boolean } = {},
 ): Router {
   const router = Router();
 
@@ -409,7 +410,9 @@ export function editRouter(
   }
 
   router.get(EDIT_PATH, (_req, res, next) => {
-    renderer.render(res, "edit/index.njk", presentEditIndex()).catch(next);
+    // The link to manage members is only for admins, who are the only people it would let in.
+    const admin = options.canManageMembers === true && res.locals.editor?.role === "admin";
+    renderer.render(res, "edit/index.njk", presentEditIndex({ manageMembers: admin })).catch(next);
   });
 
   router.get(

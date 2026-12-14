@@ -11,6 +11,7 @@ import { errorHandler, notFoundHandler } from "./middleware/error-handler.js";
 import { redirectOnNotFound } from "./middleware/redirect-on-not-found.js";
 import { requestId } from "./middleware/request-id.js";
 import { requestLogger } from "./middleware/request-logger.js";
+import { adminRouter } from "./routes/admin.js";
 import { assetsRouter } from "./routes/assets.js";
 import { catalogueRouter } from "./routes/catalogue.js";
 import { contentRouter } from "./routes/content.js";
@@ -18,6 +19,7 @@ import { editRouter } from "./routes/edit.js";
 import { healthRouter } from "./routes/health.js";
 import { pagesRouter } from "./routes/pages.js";
 import { testOnlyRouter } from "./routes/test-only.js";
+import type { MemberAdminService } from "./services/admin/member-admin-service.js";
 import type { CatalogueService } from "./services/catalogue/catalogue-service.js";
 import type { EditService } from "./services/editing/edit-service.js";
 import { createPreviewService } from "./services/editing/preview-service.js";
@@ -44,6 +46,8 @@ export interface AppDependencies {
     service: EditService;
     /** Signs the payload that carries a preview's values to the save. */
     previewSigner: PreviewSigner;
+    /** Who can edit, managed by admins at /admin/members. Leave it out and /admin is page not found. */
+    members?: MemberAdminService;
   };
 }
 
@@ -92,8 +96,12 @@ export function createApp({
         editing.service,
         editing.previewSigner,
         createPreviewService(catalogue, content, editing.service),
+        { canManageMembers: editing.members !== undefined },
       ),
     );
+    if (editing.members !== undefined) {
+      app.use(adminRouter(renderer, editing.identity, editing.members));
+    }
   }
   if (config.nodeEnv === "test") {
     app.use(testOnlyRouter());

@@ -1,11 +1,11 @@
 # Editing in the browser
 
-Editors add, change and delete records at `/edit`. This page explains how that is put together, how sign-in and roles work, and how to add a kind of record.
+Editors add, change and delete records at `/edit`, and admins manage who can edit at `/admin/members`. This page explains how that is put together, how sign-in and roles work, and how to add a kind of record.
 
 ## How it works
 
 - `GET /edit` lists the kinds of record. `/edit/:entity` lists one kind, `/edit/:entity/new` and `/edit/:entity/:id` show the form, and `/edit/:entity/:id/delete` asks for confirmation. Each form and each delete posts back to the same address.
-- Every response is `Cache-Control: no-store`.
+- Every response is `Cache-Control: no-store`, and so is every `/admin` response.
 - A browser write that comes from another site is refused (`src/editing/cross-site.ts`).
 - `src/editing/form.ts` reads the form, using the shared Zod schemas in `src/validation/catalogue.ts`, and gives either the values to save or a list of problems. Error messages never repeat what was typed.
 - `src/services/editing/edit-service.ts` reads and writes through the repositories, so every write creates its audit entry in the same transaction.
@@ -15,7 +15,7 @@ Editors add, change and delete records at `/edit`. This page explains how that i
 
 ## Test mode
 
-`EDIT_MODE=test` switches editing on without checking who is editing (`src/editing/test-mode.ts`). Everyone is the system actor `system:unauthenticated_test_mode`, which is recorded in `audit_log.actor_name` and `actor_subject`. Nothing a person types is recorded as their identity. Everyone has the `editor` role, never `admin`. In production the app only starts with `EDIT_MODE=test` if `ALLOW_UNAUTHENTICATED_EDITING=yes` is also set. Every edit page shows a warning while the editor is not verified.
+`EDIT_MODE=test` switches editing on without checking who is editing (`src/editing/test-mode.ts`). Everyone is the system actor `system:unauthenticated_test_mode`, which is recorded in `audit_log.actor_name` and `actor_subject`. Nothing a person types is recorded as their identity. Everyone has the `editor` role, never `admin`, so nobody can manage members in test mode. In production the app only starts with `EDIT_MODE=test` if `ALLOW_UNAUTHENTICATED_EDITING=yes` is also set. Every edit page shows a warning while the editor is not verified.
 
 With Docker Compose, the app container only receives the variables named in `docker-compose.yml`. `EDIT_MODE` and `ALLOW_UNAUTHENTICATED_EDITING` are passed through from your shell or `.env`, and are blank (editing off) if you set neither. The image runs with `NODE_ENV=production`, so both are needed. The steps are in the README under "Try editing in the browser".
 
@@ -111,6 +111,25 @@ npm run dev:token -- eden.editor@example.com "Eden Editor"
 The first run makes a key pair in `.local-keys/` (git-ignored). Every run prints the lines to add to `.env` (`EDIT_MODE=jwt` and the three `EDIT_JWT_*` settings) and then the token. Restart the app after changing `.env`, then set a cookie called `TOKEN` with the token as its value for the Hub's address, for example in your browser's developer tools. Use the seed's people to try each role: `avery.admin@example.com` (admin), `eden.editor@example.com` (editor) and `val.viewer@example.com` (viewer).
 
 The tokens use the issuer `gds-hub-local`, so they can't pass the check in a real environment. The script refuses to run with `NODE_ENV=production`, and the tokens last 8 hours.
+
+### Managing members
+
+Admins manage people at `/admin/members` (linked from `/edit` for admins only). They can add someone by email with an optional name and a role, change someone's role and remove someone. Removing a person makes them a viewer. Every change goes through `repos.users`, so it is audited. The rules are in `src/services/admin/member-admin-service.ts`:
+
+- the email must be an email address, is lower-cased, and can't already be a member
+- an admin can't change their own role or remove themselves
+- the last admin can't be demoted or removed. The admins are locked for the rest of the change, so two admins can't remove each other at the same time
+- the admin making a change must still be an admin when it is saved, so one demoted while their request was under way is refused
+
+### The first admin
+
+A database that isn't seeded, such as the deployed development database, has no admins. Make the first one with:
+
+```bash
+npm run grant-admin -- someone@example.gov.uk
+```
+
+It adds the person as an admin, or raises their role to admin, audited as `system:grant_admin`. It doesn't log the email. In the Docker image, run it as a one-off task with `node dist/db/scripts/grant-admin.js <email>`. Like edits made in test mode, a `system:` audit entry makes `db:reset` refuse the database afterwards.
 
 ### The development environment
 
