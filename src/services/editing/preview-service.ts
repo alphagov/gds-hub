@@ -5,7 +5,6 @@ import type {
   CapabilityRecord,
   InstanceDetail,
   InstanceRecord,
-  PageDetail,
   PageRecord,
   ProductTeamServiceDetail,
   ProductTeamServiceRecord,
@@ -14,10 +13,9 @@ import type {
   VendorDetail,
   VendorRecord,
 } from "../../repositories/index.js";
-import { READER_PAGE_TYPES } from "../../validation/catalogue.js";
 import type { CatalogueService } from "../catalogue/catalogue-service.js";
 import type { CapabilityGroup } from "../catalogue/ordering.js";
-import type { ContentSection, ContentService } from "../content/content-service.js";
+import type { ContentService } from "../content/content-service.js";
 import type { EditService } from "./edit-service.js";
 
 // What a preview shows: the record as the editor typed it, in place of the
@@ -41,14 +39,6 @@ export type PreviewData =
       readonly detail: ProductTeamServiceDetail;
       readonly guides: readonly PageRecord[];
       readonly groups: NavigationGroups;
-    }
-  | {
-      readonly kind: "pages";
-      readonly section: ContentSection;
-      /** The page's type has no section on the read pages yet, so it is shown in the nearest one. */
-      readonly notShownToReaders: boolean;
-      readonly detail: PageDetail;
-      readonly groups: NavigationGroups;
     };
 
 export interface PreviewService {
@@ -62,7 +52,6 @@ export interface PreviewService {
 }
 
 const ENTITY_TYPE: Readonly<Record<EditEntityKey, RepositorySubject>> = {
-  pages: "page",
   tools: "tool",
   instances: "instance",
   vendors: "vendor",
@@ -141,22 +130,6 @@ function blankTeam(): ProductTeamServiceRecord {
   };
 }
 
-function blankPage(): PageRecord {
-  return {
-    ...blankRecord(),
-    title: "",
-    pageType: "general",
-    summary: null,
-    bodyMarkdown: "",
-    ownerName: null,
-    ownerContact: null,
-    productTeamServiceId: null,
-    status: "draft",
-    lastReviewedAt: null,
-    publishedAt: null,
-  };
-}
-
 /**
  * The record with the typed values in place of its own. Only fields the
  * record already has are taken, so an unexpected value can't add one. The
@@ -178,12 +151,6 @@ function withValues<T extends object>(record: T, values: EditValues): T {
  */
 function missingChoice(subject: RepositorySubject): RepositoryError {
   return new RepositoryError("invalid_reference", subject, { operation: "read" });
-}
-
-function sectionOf(pageType: PageRecord["pageType"]): ContentSection | undefined {
-  return (Object.keys(READER_PAGE_TYPES) as ContentSection[]).find((section) =>
-    (READER_PAGE_TYPES[section] as readonly string[]).includes(pageType),
-  );
 }
 
 export function createPreviewService(
@@ -215,17 +182,6 @@ export function createPreviewService(
     const found = await editing.find("vendors", vendorId);
     if (found === undefined) throw missingChoice("vendor");
     return withValues(blankVendor(), { ...found.values, id: vendorId });
-  }
-
-  /** The team that owns a page, as the page links to it, for a team chosen in the form. */
-  async function ownerChosen(teamId: number | null): Promise<PageDetail["productTeamService"]> {
-    if (teamId === null) return null;
-    const found = await editing.find("services", teamId);
-    const { slug, name } = found?.values ?? {};
-    if (typeof slug !== "string" || typeof name !== "string") {
-      throw missingChoice("product_team_service");
-    }
-    return { id: teamId, key: slug, slug, name };
   }
 
   async function toolChosen(toolId: unknown): Promise<InstanceDetail["tool"] | undefined> {
@@ -319,22 +275,6 @@ export function createPreviewService(
               businessUnits: saved?.businessUnits ?? [],
               instances: saved?.instances ?? [],
               capabilities: saved?.capabilities ?? [],
-            },
-          };
-        }
-
-        case "pages": {
-          const page = withValues(blankPage(), typedValues);
-          const section = sectionOf(page.pageType);
-          const owner = await ownerChosen(page.productTeamServiceId);
-          return {
-            kind: key,
-            groups,
-            section: section ?? "guidance",
-            notShownToReaders: section === undefined,
-            detail: {
-              page,
-              productTeamService: owner,
             },
           };
         }

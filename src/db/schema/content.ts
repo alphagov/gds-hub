@@ -24,6 +24,9 @@ export const pages = pgTable(
     productTeamServiceId: fk("product_team_service_id").references(() => productTeamServices.id, {
       onDelete: "restrict",
     }),
+    // Nothing in the app reads or sets this any more: every page in the database is
+    // shown. Only the search_index view still filters on it, so pages must stay
+    // "published" until a later migration recreates the view and drops the column.
     status: contentStatus("status").notNull().default("published"),
     // Set by a person: the date the content was last checked as accurate.
     lastReviewedAt: date("last_reviewed_at", { mode: "string" }),

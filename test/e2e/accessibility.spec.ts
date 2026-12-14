@@ -29,7 +29,7 @@ const PAGES: readonly PageUnderTest[] = [
   { name: "edit index", path: "/edit" },
   { name: "edit list", path: "/edit/vendors" },
   { name: "new vendor form", path: "/edit/vendors/new" },
-  { name: "new page form", path: "/edit/pages/new" },
+  { name: "new tool form", path: "/edit/tools/new" },
   { name: "page not found", path: "/no-such-page" },
   { name: "forbidden", path: TEST_ROUTES.forbidden },
   { name: "server error", path: TEST_ROUTES.error },

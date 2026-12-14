@@ -12,7 +12,6 @@ Ideas raised during phases that are out of scope for the phase that found them.
 - Copy `drizzle/` into the runtime Docker image and decide how schema migrations run in ECS (Phase 2, for Phase 13).
 - Record a "primary" business unit for a product, team or service that sits in more than one unit, for its URL and navigation parent (Phase 2, for Phase 4 or 5).
 - Check an "expected `updatedAt`" on update, so an editor can't silently overwrite a change made since they opened the form (Phase 3, for Phase 8).
-- Write `publish` and `unpublish` audit actions once pages have a draft workflow (Phase 3).
 - A batch `lastUpdated` for list pages, to avoid one query per row (Phase 3, for Phase 4 or 11).
 - Move the seed onto the repositories, so seed audit entries follow the same actor convention (`actor_name` = `actor_subject`) as everything else (Phase 3).
 - The database import lint rule doesn't catch dynamic `import()`. Add a check if dynamic imports are ever used in `src` (Phase 3).
@@ -37,13 +36,10 @@ Ideas raised during phases that are out of scope for the phase that found them.
 - Rename `waitingForPhase6` in `src/migration/verify.ts` and its report, now it lists pages with no route rather than waiting for Phase 6 (Phase 6).
 - Style `details` and `summary` in page bodies with the `govuk-details` classes, and keep `open`. They render unstyled for now (Phase 6).
 - Check the heading ids against the old Hub's anchors on the real build (apostrophes, accents), so migrated `#fragment` links land on the right heading (Phase 6).
-- Add an "Edit this page" link on the read pages, shown only when editing is switched on (Phase 8).
+- Add an "Edit this page" link on the read pages for tools, instances, vendors and services, shown only when editing is switched on. Long-form pages are edited in the content repository, so they get no link (Phase 8).
 - Edit links between records in the browser: a tool's capabilities, a team's instances, and the business units a team belongs to (Phase 8).
 - Edit the kinds of record left out of the first release: instance `extraAttributes`, contracts, suppliers, capabilities, business units, ownership levels and redirects. Each is an entry in `src/editing/entities.ts` once its fields are decided (Phase 8).
-- Warn, or ask the editor to confirm, before a published page is saved as a draft, because that takes it off the Hub straight away (Phase 9).
 - Let `db:migrate` and `db:seed` start without `PREVIEW_SIGNING_SECRET` when `EDIT_MODE=test`, since they never serve a page (Phase 9).
-- Set a page's `publishedAt` when it is first published through the form, if anything starts reading it (Phase 8).
-- Resolve relative links and images in a content page's preview against the reader's address, so content that works on the published page doesn't break in the preview, which is at `/edit/pages/:id/preview` (Phase 9).
 - Give the preview's save and continue routes their own, larger body limit. A description close to the form's 512 KiB limit grows once signed, so those two buttons answer 413 (Phase 9).
 - Let an editor change an instance's tool when it has a contract, for example by choosing the contract again. Both the preview and the save refuse this for now, because the form can't change the contract (Phase 9).
 - Show who last changed a record, from the audit log, on its edit page, once editors are verified (Phase 8, for Phase 7).
@@ -66,3 +62,7 @@ Ideas raised during phases that are out of scope for the phase that found them.
 - Decide what a `viewer` can do beyond reading. For now a viewer can only read, the same as someone who isn't a member (Phase 7).
 - Remove `ALLOW_UNAUTHENTICATED_EDITING` and test mode once every environment uses `EDIT_MODE=jwt`.
 - Let `db:reset` accept a database whose only `system:` audit entries are from test mode or `grant-admin`, so a local database that has been edited can still be reset.
+- Sync long-form pages from the content repository of `.md` files into `pages` (Phase 9b, for a later phase). Decide: API or webhook, how the call is authenticated, how front matter maps to `pages` columns (title, summary, type, owner, team, last reviewed, published date), slug and redirect handling when a file moves, what happens to a page whose file is removed, and how search is reindexed. The sync must write through `repos.pages` so each change is audited, and must leave `status` as `published` until the column is dropped.
+- Show the audit log (who changed a page, when, and what changed) on the read pages or an admin page. Each page update already stores the full row before and after, the changed field names, the actor, a timestamp and a change summary, so no schema change is needed. For long bodies, show the changed field names and the summary and leave out the full text, or add a diff (Phase 9b, for Phase 11).
+- Stop `search_index` filtering on `pages.status`, then drop the column and the `content_status` enum, as two migrations: recreate the view without `WHERE status = 'published'` first (the app no longer reads `status`), then drop the column in a later release. Remove `status` from `pageFields` and the migration's page records at the same time. Also decide the fate of `owner_name`, `owner_contact` and `published_at` once the sync's front matter is agreed (Phase 9b, for Phase 10 or the sync).
+- Strip markdown syntax (link targets, code fences, table pipes) from `pages.body_markdown` before it is indexed, if search results show noise from it, for example with a plain-text column filled by the sync. Only call `ts_headline` on the top few ranked results, because it re-reads each body (Phase 9b, for Phase 10).

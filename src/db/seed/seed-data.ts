@@ -595,10 +595,10 @@ export const seedPages: SeedPage[] = [
   {
     slug: "on-call-handbook",
     pageType: "service_guide",
-    status: "draft",
     title: "On-call handbook",
-    summary: "A draft guide to being on call. Not published yet.",
-    bodyMarkdown: "This guide is being written.",
+    summary: "How to prepare for, and hand over, an on-call shift.",
+    bodyMarkdown:
+      "Check your phone, laptop and access before your shift starts. Hand over open incidents at the end.",
     ownerName: "Incident Response Team",
     productTeamService: "incident-response-team",
   },

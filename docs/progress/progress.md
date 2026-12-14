@@ -18,6 +18,7 @@ A short summary of each completed phase. The full handover for each phase (what 
 | P14   | CI/CD pipeline                     | 2026-11-30 | Terraform applied, workflows not yet run | [progress-phase14.md](progress-phase14.md)                                       |
 | P7a   | User roles in the database         | 2026-12-09 | Code written, checks to run on the host  | [progress-phase7.md](progress-phase7.md)                                         |
 | P7b   | Editor access and last edited by   | 2026-12-10 | Code complete                            | [progress-phase7.md](progress-phase7.md#part-b-editor-access-and-last-edited-by) |
+| P9b   | Read-only long-form pages          | 2026-12-14 | Code written, tests to run on the host   | [progress-phase9b.md](progress-phase9b.md)                                       |
 
 ## Phase 0: Foundations and tooling (2026-11-04)
 
@@ -176,3 +177,12 @@ The Phase 2 schema needs two inputs from the developer. They don't exist yet. Wh
 - `npm run dev:token` makes local tokens, and `npm run grant-admin` makes the first admin. The token spec is in [docs/editing.md](../editing.md).
 - Lint, typecheck, Vitest and the new Playwright tests pass. 4 older content tests fail only against the developer's out-of-date local database. See [progress-phase7.md](progress-phase7.md#part-b-editor-access-and-last-edited-by).
 - Still to do: the new Lambda@Edge and the infrastructure settings (`docs/backlog.md`).
+
+## Phase 9b: Read-only long-form pages (2026-12-14)
+
+- Long-form pages (the `pages` table) are no longer edited or previewed in the Hub. Their markdown will live in a content repository and be synced into the database later. `/edit/pages/*` gives page not found.
+- Removed the `pages` entry from the edit registry, the `markdown` field kind, `publishedAtField`, and the pages preview (banner variants, `blankPage`, `sectionOf`, `ownerChosen`). Editing and preview now cover tools, instances, vendors and services.
+- Read pages show every page in the database. The app no longer reads `pages.status`, and the content read repository methods lost their `published` names.
+- `search_index` still filters on `status = 'published'` and the column still defaults to it, so no migration was needed. Dropping the view filter and the column is a two-step follow-up, and the sync must not write `draft`.
+- The seed's draft guide is now published. Tests were moved onto tools, and new tests cover the not-found routes, a stored draft still being shown and the search view filter.
+- **Not run in the sandbox:** `npm test` and `npm run test:e2e` (no Linux native bindings, no database). Lint and typecheck pass. The developer runs the checks on the host. See [progress-phase9b.md](progress-phase9b.md).

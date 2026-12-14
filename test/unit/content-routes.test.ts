@@ -52,7 +52,7 @@ describe("the policies listing", () => {
     expect(html).toContain("15 July 2026");
   });
 
-  it("does not list guidance, drafts or other kinds of page", async () => {
+  it("does not list guidance or other kinds of page", async () => {
     const html = await (await get(SECTIONS.policies.path)).text();
 
     expect(html).not.toContain("Choosing a pen");
@@ -81,13 +81,12 @@ describe("the policies listing", () => {
 });
 
 describe("the guidance listing", () => {
-  it("lists published guidance and service guides, and nothing else", async () => {
+  it("lists guidance and service guides, and nothing else", async () => {
     const html = await (await get(SECTIONS.guidance.path)).text();
 
     expect(headingOf(html)).toBe("Guidance");
     expect(html).toContain('href="/guidance/choosing-a-pen"');
     expect(html).toContain('href="/guidance/mapping-quickstart"');
-    expect(html).not.toContain("draft-guide");
     expect(html).not.toContain("Device rules");
     expect(html).not.toContain("About us");
   });
@@ -205,7 +204,6 @@ describe("a guidance page", () => {
 
 describe("pages that aren't there", () => {
   it.each([
-    ["a draft", "/guidance/draft-guide"],
     ["a page of another type", "/policies/choosing-a-pen"],
     ["a policy under guidance", "/guidance/device-rules"],
     ["a general page under policies", "/policies/about-us"],
@@ -273,23 +271,13 @@ describe("a service page's guidance", () => {
     expect(html).toContain("Mapping quickstart");
   });
 
-  it("does not list drafts, other teams' guides or other kinds of page", async () => {
+  it("does not list other teams' guides or other kinds of page", async () => {
     const content = fakeContent([
       pageDetail(
         {
           id: 4,
           slug: "mapping-quickstart",
           title: "Mapping quickstart",
-          pageType: "service_guide",
-        },
-        mappingTeam,
-      ),
-      pageDetail(
-        {
-          id: 5,
-          slug: "draft-guide",
-          title: "Secret draft",
-          status: "draft",
           pageType: "service_guide",
         },
         mappingTeam,
@@ -306,7 +294,6 @@ describe("a service page's guidance", () => {
     const html = await (await get("/services/mapping-team", content)).text();
 
     expect(html).toContain("Mapping quickstart");
-    expect(html).not.toContain("Secret draft");
     expect(html).not.toContain("Other team guide");
     expect(html).not.toContain("Team policy");
   });

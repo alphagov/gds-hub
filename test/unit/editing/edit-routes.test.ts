@@ -127,7 +127,7 @@ describe("test mode", () => {
       "/edit/vendors/new",
       "/edit/vendors/3",
       "/edit/vendors/3/delete",
-      "/edit/pages/5",
+      "/edit/tools/5",
     ];
     for (const path of paths) {
       const html = await (await get(path)).text();
@@ -245,9 +245,10 @@ describe("the edit pages", () => {
   it("lists what can be edited on the index", async () => {
     const html = await (await get("/edit")).text();
 
-    for (const path of ["pages", "tools", "instances", "vendors", "services"]) {
+    for (const path of ["tools", "instances", "vendors", "services"]) {
       expect(html).toContain(`href="/edit/${path}"`);
     }
+    expect(html).not.toContain('href="/edit/pages"');
   });
 
   it("lists a kind of record with a link to each and to add one", async () => {
@@ -294,15 +295,15 @@ describe("the edit pages", () => {
     expect(html).not.toMatch(/<input[^>]*name="slug"/);
   });
 
-  it("shows markdown in a textarea, a select for a type, and records to choose from", async () => {
-    const html = await (await get("/edit/pages/5")).text();
+  it("shows text in a textarea, a select for a kind, and records to choose from", async () => {
+    const html = await (await get("/edit/tools/5")).text();
 
-    expect(html).toMatch(/<textarea[^>]*name="bodyMarkdown"/);
-    expect(html).toContain("## Scope");
-    expect(html).toMatch(/<select[^>]*name="pageType"/);
-    expect(html).toMatch(/<option[^>]*value="policy"[^>]*selected/);
-    expect(html).toMatch(/<select[^>]*name="productTeamServiceId"/);
-    expect(html).toContain("Mapping Team");
+    expect(html).toMatch(/<textarea[^>]*name="description"/);
+    expect(html).toContain("Works offline.");
+    expect(html).toMatch(/<select[^>]*name="engineeringOrBusinessTool"/);
+    expect(html).toMatch(/<option[^>]*value="engineering"[^>]*selected/);
+    expect(html).toMatch(/<select[^>]*name="vendorId"/);
+    expect(html).toContain("Compass Co");
   });
 
   it("escapes what it shows", async () => {
@@ -536,12 +537,37 @@ describe("saving changes", () => {
   });
 });
 
-describe("adding a page", () => {
-  it("starts with draft chosen as the status", async () => {
-    const $ = cheerio.load(await (await get("/edit/pages/new")).text());
+describe("long-form pages", () => {
+  const body = { slug: "device-rules", title: "Device rules", bodyMarkdown: "Body" };
 
-    expect($("select[name=status] option[selected]").attr("value")).toBe("draft");
-    expect($("select[name=status] option[value='']").length).toBe(0);
+  it("can't be listed, opened, added, changed or deleted in the browser", async () => {
+    for (const path of [
+      "/edit/pages",
+      "/edit/pages/new",
+      "/edit/pages/5",
+      "/edit/pages/5/delete",
+    ]) {
+      expect((await get(path)).status, path).toBe(404);
+    }
+  });
+
+  it("can't be written to or previewed, and nothing is saved", async () => {
+    const paths = [
+      "/edit/pages",
+      "/edit/pages/5",
+      "/edit/pages/5/delete",
+      "/edit/pages/preview",
+      "/edit/pages/5/preview",
+      "/edit/pages/save",
+      "/edit/pages/5/save",
+      "/edit/pages/5/continue",
+    ];
+    for (const path of paths) {
+      const { response, service } = await post(path, body);
+
+      expect(response.status, path).toBe(404);
+      expect(service.writes, path).toEqual([]);
+    }
   });
 });
 

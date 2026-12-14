@@ -122,7 +122,7 @@ export interface Repositories extends TransactionRepositories {
    * of the database, which an open transaction can't give.
    */
   readonly catalogue: CatalogueReadRepository;
-  /** Published pages for the policies and guidance read pages. */
+  /** Pages for the policies and guidance read pages. */
   readonly content: ContentReadRepository;
   /** Finds where old addresses now go, for the read pages. */
   readonly redirectLookup: RedirectLookup;

@@ -67,6 +67,7 @@ These are for planning only. Never put them in test names, test descriptions or 
 | P6    | Content pages                           | R04, R05, R09, PP4      | P4, P5                        |
 | P8    | Web editing                             | R06, R07, R15, C03      | P6                            |
 | P9    | Preview                                 | R10                     | P8                            |
+| P9b   | Read-only long-form pages               | R12 (prepares search)   | P9                            |
 | P10   | Search                                  | R12, PP2                | P6                            |
 | P11   | Freshness and change history            | R02, R03, PP3           | P8                            |
 | P12   | Caching and invalidation                | Viewer and editor flows | P8                            |
@@ -212,6 +213,22 @@ The phase numbers are unchanged, so Phase 8 still follows Phase 6.
 - A tampered payload is rejected.
 
 **Handover:** preview flag in view models and the signing helper.
+
+---
+
+## Phase 9b: Read-only long-form pages
+
+**Goal:** cleanup before search. Long-form pages (the `pages` table) are no longer edited or previewed in the Hub, because their markdown will live in a separate content repository and be synced into the database in a later phase. Phases 8 and 9 still cover tools, instances, vendors and services.
+**Out of scope:** the sync itself, and any schema change (the `pages.status` column stops being read by the app, and is dropped later).
+
+### Done when
+
+- `/edit/pages` and every address under it give page not found, and write nothing.
+- The edit index and preview cover tools, instances, vendors and services only.
+- Every page in the database is shown on the read pages, whatever its stored status.
+- The `markdown` field kind is removed.
+
+**Handover:** what the sync must write (`status` stays `published`) and the two-step removal of `pages.status`.
 
 ---
 

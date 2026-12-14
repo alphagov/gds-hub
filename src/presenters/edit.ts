@@ -158,11 +158,6 @@ function fieldViewModel(
       return { component: "textarea", params: { ...common, value, rows: field.rows ?? 4 } };
     case "lines":
       return { component: "textarea", params: { ...common, value, rows: 4, spellcheck: false } };
-    case "markdown":
-      return {
-        component: "textarea",
-        params: { ...common, value, rows: field.rows ?? 15, spellcheck: true },
-      };
     case "select": {
       // A select that has to be chosen and starts on a value needs no blank option.
       const withBlank = !required || field.defaultValue === undefined;

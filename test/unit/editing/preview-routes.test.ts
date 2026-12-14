@@ -145,67 +145,28 @@ describe("previewing a change", () => {
     expect(service.writes).toEqual([]);
   });
 
-  it("shows markdown as it will appear to readers, without anything unsafe", async () => {
-    await start();
-
-    const { response, html } = await previewOf("/edit/pages/5/preview", {
-      title: "Device rules",
-      pageType: "policy",
-      summary: "What you can connect.",
-      bodyMarkdown: "## Typed heading\n\nSome **bold** words.\n\n<script>alert(1)</script>",
-      ownerName: "",
-      ownerContact: "",
-      productTeamServiceId: "",
-      status: "published",
-      lastReviewedAt: "",
-      updatedAt: CHANGED_AT.toISOString(),
-    });
-    const $ = cheerio.load(html);
-
-    expect(response.status).toBe(200);
-    expect($("h2").text()).toContain("Typed heading");
-    expect($("strong").text()).toContain("bold");
-    expect(html).not.toContain("<script>alert(1)");
-  });
-
-  const PAGE_VALUES = {
-    title: "Device rules",
-    pageType: "policy",
-    summary: "",
-    bodyMarkdown: "## Scope",
-    ownerName: "",
-    ownerContact: "",
-    productTeamServiceId: "",
-    status: "published",
-    lastReviewedAt: "",
+  const TOOL_VALUES = {
+    name: "Atlas Maker",
+    description: "Draws maps.",
+    engineeringOrBusinessTool: "engineering",
+    vendorId: "3",
     updatedAt: CHANGED_AT.toISOString(),
   };
-
-  it("offers to save a draft, not publish it, when the page is a draft", async () => {
-    await start();
-
-    const draft = await previewOf("/edit/pages/5/preview", { ...PAGE_VALUES, status: "draft" });
-    const published = await previewOf("/edit/pages/5/preview", PAGE_VALUES);
-
-    expect(formWithButton(draft.html, "Save draft").action).toBe("/edit/pages/5/save");
-    expect(cheerio.load(draft.html)("button").text()).not.toContain(SAVE);
-    expect(formWithButton(published.html, SAVE).action).toBe("/edit/pages/5/save");
-  });
 
   it("shows the form again with what was typed when a chosen record has been deleted", async () => {
     const service = await start();
 
-    // The fake has no team 1 (the form's choices list it), as if it were deleted since.
-    const { response, html } = await previewOf("/edit/pages/5/preview", {
-      ...PAGE_VALUES,
-      title: "Typed title",
-      productTeamServiceId: "1",
+    // The fake has no vendor 99, as if it were deleted since the form opened.
+    const { response, html } = await previewOf("/edit/tools/5/preview", {
+      ...TOOL_VALUES,
+      name: "Typed name",
+      vendorId: "99",
     });
     const $ = cheerio.load(html);
 
     expect(response.status).toBe(400);
     expect($(".govuk-error-summary").text()).toContain("no longer exists");
-    expect($("input[name=title]").attr("value")).toBe("Typed title");
+    expect($("input[name=name]").attr("value")).toBe("Typed name");
     expect($("input[name=updatedAt]").attr("value")).toBe(CHANGED_AT.toISOString());
     expect($(".govuk-notification-banner").text()).not.toMatch(/not saved/i);
     expect(service.writes).toEqual([]);
@@ -372,7 +333,7 @@ describe("saving from a preview", () => {
     const { preview } = formWithButton(html, SAVE);
 
     const otherRecord = await post("/edit/vendors/4/save", { preview });
-    const otherKind = await post("/edit/pages/5/save", { preview });
+    const otherKind = await post("/edit/tools/5/save", { preview });
     const asNew = await post("/edit/vendors/save", { preview });
 
     expect([otherRecord.status, otherKind.status, asNew.status]).toEqual([400, 400, 400]);

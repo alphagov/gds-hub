@@ -1,7 +1,6 @@
 import type { EditEntityKey } from "../editing/entities.js";
 import type { PreviewData } from "../services/editing/preview-service.js";
 import type {
-  ContentPageViewModel,
   EditProblemViewModel,
   InstanceViewModel,
   PreviewViewModel,
@@ -11,7 +10,6 @@ import type {
 } from "../view-models.js";
 import { editPaths } from "./edit.js";
 import { HOME_BREADCRUMB } from "./format.js";
-import { presentContentPage } from "./pages.js";
 import { presentProductTeamService } from "./organisation.js";
 import { presentInstance, presentTool, presentVendor } from "./tools.js";
 
@@ -26,28 +24,20 @@ export type PreviewPage =
   | {
       readonly template: "pages/product-team-service.njk";
       readonly page: ProductTeamServiceViewModel;
-    }
-  | { readonly template: "pages/content-page.njk"; readonly page: ContentPageViewModel };
+    };
 
 const BANNER_TEXT =
   "This is a preview of your changes. They are not saved yet, and readers can’t see them.";
-const NOT_SHOWN_TEXT =
-  " Pages of this type are not shown on the Hub yet, so it is shown here as guidance.";
 
 export function presentPreviewBanner(
   key: EditEntityKey,
   id: number | undefined,
   token: string,
-  page: { readonly notShownToReaders: boolean; readonly draft: boolean },
 ): PreviewViewModel {
   return {
-    text: page.notShownToReaders ? `${BANNER_TEXT}${NOT_SHOWN_TEXT}` : BANNER_TEXT,
+    text: BANNER_TEXT,
     token,
-    // A draft stays hidden from readers when it is saved, so it isn't "published".
-    save: {
-      text: page.draft ? "Save draft" : "Save and publish",
-      action: editPaths.save(key, id),
-    },
+    save: { text: "Save and publish", action: editPaths.save(key, id) },
     edit: { text: "Continue editing", action: editPaths.continue(key, id) },
   };
 }
@@ -73,11 +63,6 @@ export function presentPreview(data: PreviewData, preview: PreviewViewModel): Pr
       return {
         template: "pages/product-team-service.njk",
         page: { ...presentProductTeamService(data.detail, data.groups, data.guides), preview },
-      };
-    case "pages":
-      return {
-        template: "pages/content-page.njk",
-        page: { ...presentContentPage(data.section, data.detail, data.groups), preview },
       };
   }
 }
