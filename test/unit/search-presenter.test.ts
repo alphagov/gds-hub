@@ -57,13 +57,14 @@ describe("a result's title found from the middle of a word", () => {
     ]);
   });
 
-  it("treats regular expression characters in the typed words literally", () => {
+  it("marks only the letters and digits of a query with regular expression characters", () => {
     expect(titlePartsFor("c++", "Learn C++ today")).toEqual([
       { text: "Learn ", match: false },
-      { text: "C++", match: true },
-      { text: " today", match: false },
+      { text: "C", match: true },
+      { text: "++ today", match: false },
     ]);
-    expect(titlePartsFor("(a+)+$", "aaaaaaaaaaaaaaaaaaaaaaaaaaaa!")).toEqual([]);
+    expect(titlePartsFor("(a+)+$", "b.b")).toEqual([{ text: "b.b", match: false }]);
+    expect(titlePartsFor(".*", "Pure Storage")).toEqual([{ text: "Pure Storage", match: false }]);
   });
 
   it("marks only the typed characters of a word the database marked whole", () => {
