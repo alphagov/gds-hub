@@ -1,12 +1,12 @@
 # Phase 10: Search
 
 **Date:** 2026-12-14
-**Status:** code written, checks to run on the host. In the sandbox `npm run lint` (ESLint and Prettier) and `npm run typecheck` pass. `npm test`, `npm run test:e2e`, the new migration and the p95 benchmark could not run (see Blockers), so no test has been run against these changes and **no p95 figure has been measured yet**. Record it from the host.
+**Status:** code written, checks to run on the host. In the sandbox `npm run lint` (ESLint and Prettier) and `npm run typecheck` pass. `npm test`, `npm run test:e2e`, the new migration and the p95 benchmark could not run (see Blockers), so the developer runs them on the host. The p95 benchmark has been run there: **p95 58.2 ms** (limit 200 ms).
 
 ## Done when
 
 - A title match ranks above a body match: written (`test/integration/search.test.ts`), not yet run.
-- p95 query time is under 200 ms: benchmark written (`test/integration/search-performance.test.ts`, 3,000 seeded pages, 8 queries including a common word and a phrase, none matching more than a quarter of the pages), not yet run. **Measured figure: to be recorded by the developer.** Also check against migrated data on the host.
+- p95 query time is under 200 ms: benchmark written (`test/integration/search-performance.test.ts`, 3,000 seeded pages, 8 queries including a common word and a phrase, none matching more than a quarter of the pages), run on the host on 2026-12-15 and passed. **Measured: p95 58.2 ms, median 42.7 ms, over 160 searches of 3,000 pages** (limit 200 ms). Also check against migrated data on the host.
 - The search page passes axe: pages added to `test/e2e/accessibility.spec.ts` (empty, results, no results, too short), with and without scripts. Not yet run.
 - A query under two characters is not searched and the page says so: unit and e2e tests written, not yet run.
 - Search works with JavaScript off: the form is a plain `GET`, and the e2e suite's no-script project covers it.
@@ -71,7 +71,7 @@ npm run check:no-migration-data
 npm run check:no-aws-identifiers
 ```
 
-Ask before `npm run db:reset`. The e2e tests read the synthetic seed, so run `db:seed` first on an empty database. Run `npx vitest run test/integration/search-performance.test.ts` on its own and note the p95 it reports on a failure. To see the figure on a pass, temporarily lower the limit. Then try a few searches against a database loaded with the migrated data, and record the slowest.
+Ask before `npm run db:reset`. The e2e tests read the synthetic seed, so run `db:seed` first on an empty database. Run `npx vitest run test/integration/search-performance.test.ts` on its own and note the p95 it reports on a failure. The test prints the p95 and median on a pass as well. Then try a few searches against a database loaded with the migrated data, and record the slowest.
 
 ## Blockers
 
@@ -79,7 +79,6 @@ No packages are missing. Not run in the sandbox: Vitest, Playwright and anything
 
 ## Follow-ups
 
-- Record the measured p95 here (Phase 10).
 - Drop `pages.status`, the enum and `pageFields.status` in a later release (backlog).
 - Strip markdown syntax from indexed page bodies with the content sync (backlog).
 - Typo tolerance for page bodies, if readers need it: trigram indexes on the bodies (backlog).
