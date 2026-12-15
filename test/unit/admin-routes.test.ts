@@ -5,13 +5,14 @@ import type { EditorIdentityProvider } from "../../src/editing/editor-identity.j
 import { createPreviewSigner } from "../../src/editing/preview-signing.js";
 import { createTestModeIdentity } from "../../src/editing/test-mode.js";
 import { silentLogger } from "../../src/lib/logger.js";
-import type { UserRecord, UserRole } from "../../src/repositories/index.js";
+import type { AuditEntry, UserRecord, UserRole } from "../../src/repositories/index.js";
 import type {
   MemberAdminService,
   MemberProblem,
   MemberResult,
 } from "../../src/services/admin/member-admin-service.js";
 import { createActor } from "../../src/services/audit/actor.js";
+import type { AuditService } from "../../src/services/audit/audit-service.js";
 import { fakeCatalogue } from "./catalogue-fixtures.js";
 import { fakeContent } from "./content-fixtures.js";
 import { fakeEditService } from "./editing/edit-fixtures.js";
@@ -66,6 +67,33 @@ const members: MemberAdminService = {
   remove: (id, actor) => write("remove", id, actor),
 };
 
+function change(id: number, overrides: Partial<AuditEntry> = {}): AuditEntry {
+  return {
+    id,
+    entityType: "tool",
+    entityId: 7,
+    action: "update",
+    before: { name: "Slack", description: "Old", tags: ["chat"] },
+    after: { name: "Slack", description: "<script>alert(1)</script>", tags: ["chat", "work"] },
+    changedFields: ["description", "tags"],
+    actorName: "Eden Editor",
+    actorSubject: "eden.editor@example.com",
+    requestId: null,
+    changeSummary: null,
+    createdAt: new Date("2026-12-10T14:30:00Z"),
+    ...overrides,
+  };
+}
+
+/** The audit log, newest first. Tests replace it to try other lists. */
+let changes: AuditEntry[] = [];
+
+const audit: Pick<AuditService, "recentChanges" | "entry"> = {
+  recentChanges: ({ limit = 20, offset = 0 } = {}) =>
+    Promise.resolve(changes.slice(offset, offset + limit)),
+  entry: (id) => Promise.resolve(changes.find((entry) => entry.id === id)),
+};
+
 function refused(problem: MemberProblem): MemberResult {
   return { ok: false, problem };
 }
@@ -86,6 +114,7 @@ function app(provider: EditorIdentityProvider) {
       service: fakeEditService(),
       previewSigner: createPreviewSigner({ secret: "admin-route-test-secret-".padEnd(40, "x") }),
       members,
+      audit,
     },
   });
 }
@@ -104,6 +133,26 @@ beforeEach(() => {
   signedInAs = "admin";
   nextResult = undefined;
   calls.length = 0;
+  changes = [
+    change(3),
+    change(2, {
+      entityType: "user",
+      entityId: 4,
+      action: "create",
+      before: null,
+      after: { email: "new@example.com", role: "editor" },
+      changedFields: ["email", "role"],
+    }),
+    change(1, {
+      entityType: "product_team_service",
+      action: "delete",
+      before: { slug: "notify", title: null },
+      after: null,
+      changedFields: ["slug"],
+      actorName: "system:data_migration",
+      actorSubject: "system:data_migration",
+    }),
+  ];
 });
 
 function get(path: string, base = running): Promise<Response> {
@@ -123,8 +172,15 @@ function page(html: string) {
   return cheerio.load(html);
 }
 
-describe("who can reach the members pages", () => {
-  const paths = ["/admin/members", "/admin/members/2/role", "/admin/members/2/remove"];
+describe("who can reach the admin pages", () => {
+  const paths = [
+    "/admin/members",
+    "/admin/members/2/role",
+    "/admin/members/2/remove",
+    "/admin/audit",
+    "/admin/audit/3",
+    "/ADMIN/Audit",
+  ];
 
   it.each(paths)("asks someone who isn't signed in to sign in at %s", async (path) => {
     signedInAs = undefined;
@@ -144,6 +200,13 @@ describe("who can reach the members pages", () => {
       expect(await response.text()).toContain("Ask a GDS Hub admin");
     },
   );
+
+  it.each(["viewer", "editor"] as const)("refuses a %s access to the audit log", async (role) => {
+    signedInAs = role;
+
+    expect((await get("/admin/audit")).status).toBe(403);
+    expect((await get("/admin/audit/3")).status).toBe(403);
+  });
 
   it("refuses a write from someone who isn't an admin, and changes nothing", async () => {
     signedInAs = "editor";
@@ -366,4 +429,127 @@ describe("the link to the members page", () => {
     const $ = page(await (await get("/edit")).text());
     expect($('a[href="/admin/members"]')).toHaveLength(0);
   });
+});
+
+describe("the audit log", () => {
+  function rowsOf(html: string): string[][] {
+    const $ = page(html);
+    return $("tbody tr")
+      .toArray()
+      .map((row) =>
+        $(row)
+          .find("td")
+          .toArray()
+          .slice(0, 4)
+          .map((cell) => $(cell).text().trim()),
+      );
+  }
+
+  it("lists every change, newest first, with a link to each", async () => {
+    const response = await get("/admin/audit");
+    const html = await response.text();
+
+    expect(response.status).toBe(200);
+    expect(response.headers.get("cache-control")).toBe("no-store");
+    expect(rowsOf(html)).toEqual([
+      ["10 December 2026 at 14:30", "Tool: Slack", "Changed", "Eden Editor"],
+      ["10 December 2026 at 14:30", "User: new@example.com", "Created", "Eden Editor"],
+      [
+        "10 December 2026 at 14:30",
+        "Product team service: notify",
+        "Deleted",
+        "system:data_migration",
+      ],
+    ]);
+    expect(page(html)('a[href="/admin/audit/3"]').text()).toContain("View change");
+    expect(page(html)(".govuk-pagination").length).toBe(0);
+  });
+
+  it("is linked from the members page", async () => {
+    const $ = page(await (await get("/admin/members")).text());
+    expect($('a[href="/admin/audit"]').text()).toBe("View the audit log");
+  });
+
+  it("escapes record names, which are also in each link's hidden text", async () => {
+    changes = [change(1, { after: { name: "<img src=x onerror=alert(1)>" } })];
+    const html = await (await get("/admin/audit")).text();
+
+    expect(html).not.toContain("<img src=x");
+    expect(html).toContain("&lt;img src=x");
+  });
+
+  it("says when nothing has been recorded", async () => {
+    changes = [];
+    expect(await (await get("/admin/audit")).text()).toContain("No changes have been recorded.");
+  });
+
+  it("shows 50 changes a page, with links to the next and previous pages", async () => {
+    changes = Array.from({ length: 120 }, (_, index) => change(120 - index));
+
+    const first = page(await (await get("/admin/audit")).text());
+    expect(first("tbody tr").length).toBe(50);
+    expect(first(".govuk-pagination__prev").length).toBe(0);
+    expect(first(".govuk-pagination__next a").attr("href")).toBe("/admin/audit?page=2");
+
+    const last = page(await (await get("/admin/audit?page=3")).text());
+    expect(last("tbody tr").length).toBe(20);
+    expect(last('a[href="/admin/audit/20"]').length).toBe(1);
+    expect(last(".govuk-pagination__prev a").attr("href")).toBe("/admin/audit?page=2");
+    expect(last(".govuk-pagination__next").length).toBe(0);
+  });
+
+  it.each(["0", "-1", "two", "1.5", "9999999", "4"])(
+    "gives page not found for page %s",
+    async (pageNumber) => {
+      changes = Array.from({ length: 120 }, (_, index) => change(120 - index));
+      expect((await get(`/admin/audit?page=${pageNumber}`)).status).toBe(404);
+    },
+  );
+});
+
+describe("one change in the audit log", () => {
+  function fieldsOf(html: string): string[][] {
+    const $ = page(html);
+    return $("tbody tr")
+      .toArray()
+      .map((row) =>
+        $(row)
+          .find("th, td")
+          .toArray()
+          .map((cell) => $(cell).text()),
+      );
+  }
+
+  it("shows who made it, when, and each changed field before and after", async () => {
+    const response = await get("/admin/audit/3");
+    const html = await response.text();
+    const $ = page(html);
+
+    expect(response.status).toBe(200);
+    expect(response.headers.get("cache-control")).toBe("no-store");
+    expect($("h1").text()).toBe("Tool: Slack");
+    expect($(".govuk-summary-list").text()).toContain("eden.editor@example.com");
+    expect(fieldsOf(html)).toEqual([
+      ["Description", "Old", "<script>alert(1)</script>"],
+      ["Tags", '["chat"]', '["chat","work"]'],
+    ]);
+    expect(html).not.toContain("<script>alert(1)</script>");
+  });
+
+  it("shows None for the side of a create or delete that has no record", async () => {
+    expect(fieldsOf(await (await get("/admin/audit/2")).text())).toEqual([
+      ["Email", "None", "new@example.com"],
+      ["Role", "None", "editor"],
+    ]);
+    expect(fieldsOf(await (await get("/admin/audit/1")).text())).toEqual([
+      ["Slug", "notify", "None"],
+    ]);
+  });
+
+  it.each(["/admin/audit/99", "/admin/audit/0", "/admin/audit/abc"])(
+    "gives page not found for %s",
+    async (path) => {
+      expect((await get(path)).status).toBe(404);
+    },
+  );
 });

@@ -1,6 +1,6 @@
 # Editing in the browser
 
-Editors add, change and delete records at `/edit`, and admins manage who can edit at `/admin/members`. This page explains how that is put together, how sign-in and roles work, and how to add a kind of record.
+Editors add, change and delete records at `/edit`, and admins manage who can edit at `/admin/members` and see every change to any record at `/admin/audit`. This page explains how that is put together, how sign-in and roles work, and how to add a kind of record.
 
 ## How it works
 
@@ -185,6 +185,10 @@ Admins manage people at `/admin/members` (linked from `/edit` for admins only). 
 - an admin can't change their own role or remove themselves
 - the last admin can't be demoted or removed. The admins are locked for the rest of the change, so two admins can't remove each other at the same time
 - the admin making a change must still be an admin when it is saved, so one demoted while their request was under way is refused
+
+### The audit log
+
+Admins see every change to any record at `/admin/audit` (linked from `/admin/members`), newest first, 50 a page. Each change opens at `/admin/audit/<id>` and shows who made it, when, and each changed field before and after. The pages only read `audit_log`; nothing can be changed there.
 
 ### The first admin
 

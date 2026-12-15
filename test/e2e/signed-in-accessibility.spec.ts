@@ -61,3 +61,16 @@ test("the members pages have no accessibility problems", async ({ page, context 
     .click();
   await expectNoViolations(page);
 });
+
+test("the audit log pages have no accessibility problems", async ({ page, context }) => {
+  await signInAs(context, test.info().project.use.baseURL ?? "", SEED_PEOPLE.admin);
+
+  await page.goto("/admin/audit");
+  await expectNoViolations(page);
+
+  await page
+    .getByRole("link", { name: /View change/ })
+    .first()
+    .click();
+  await expectNoViolations(page);
+});
