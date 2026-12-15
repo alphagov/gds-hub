@@ -1,4 +1,4 @@
-import { createHmac, generateKeyPairSync, type KeyObject } from "node:crypto";
+import { createHmac, createPublicKey, generateKeyPairSync, type KeyObject } from "node:crypto";
 import { beforeAll, describe, expect, it } from "vitest";
 import { signToken, type TokenClaims } from "../../../src/editing/jwt-signer.js";
 import {
@@ -209,9 +209,13 @@ describe("the public key", () => {
   });
 
   it("refuses an RSA key shorter than 2048 bits", () => {
-    const { publicKey } = generateKeyPairSync("rsa", { modulusLength: 1024 });
+    // A made-up 1024-bit modulus: only a public key, so no weak key pair is made.
+    const publicKey = createPublicKey({
+      key: { kty: "RSA", n: Buffer.alloc(128, 0xff).toString("base64url"), e: "AQAB" },
+      format: "jwk",
+    });
     const pem = publicKey.export({ type: "spki", format: "pem" }).toString();
-    expect(() => parseRsaPublicKey(pem)).toThrow(JwtKeyError);
+    expect(() => parseRsaPublicKey(pem)).toThrow("must be an RSA public key of at least 2048 bits");
   });
 
   it("refuses text that is not a key", () => {

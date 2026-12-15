@@ -260,18 +260,19 @@ describe("checking the sign-in token", () => {
     expect(error.issues).toEqual(["EDIT_JWT_PRIVATE_KEY: must be a PEM private key"]);
   });
 
-  it("refuses a short key, and never repeats it", () => {
-    const short = generateKeyPairSync("rsa", { modulusLength: 1024 })
+  // The key size check is in parseRsaPublicKey, tested in jwt-verifier.test.ts.
+  it("refuses a key that is not RSA, and never repeats it", () => {
+    const notRsa = generateKeyPairSync("ec", { namedCurve: "P-256" })
       .privateKey.export({ type: "pkcs8", format: "pem" })
       .toString();
     const error = captureError(() =>
-      loadConfig({ ...jwtMode, EDIT_JWT_PRIVATE_KEY: short }),
+      loadConfig({ ...jwtMode, EDIT_JWT_PRIVATE_KEY: notRsa }),
     ) as ConfigError;
 
     expect(error.issues).toEqual([
       "EDIT_JWT_PRIVATE_KEY: must be an RSA private key of at least 2048 bits",
     ]);
-    expect(error.message).not.toContain(short.slice(40, 80));
+    expect(error.message).not.toContain(notRsa.slice(40, 80));
   });
 
   it("refuses text that is not a key", () => {
