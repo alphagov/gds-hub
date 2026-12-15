@@ -19,6 +19,10 @@ export const ADMIN_PATH = "/admin";
 /** Where admins manage who can edit the Hub. */
 export const MEMBERS_PATH = "/admin/members";
 
+/** Where people sign in to edit, and sign out. Only there when sign-in is set. */
+export const SIGN_IN_PATH = "/sign-in";
+export const SIGN_OUT_PATH = "/sign-out";
+
 export interface Section {
   /** Shown in the service navigation and as the page heading. */
   readonly name: string;

@@ -7,8 +7,11 @@ import type {
 } from "./editor-identity.js";
 import type { JwtVerifier } from "./jwt-verifier.js";
 
-/** The cookie the Lambda@Edge sign-in sets. */
-export const TOKEN_COOKIE = "TOKEN";
+/**
+ * The cookie the app sets when someone signs in (src/editing/sign-in/session.ts).
+ * Not "TOKEN": that is the old Hub's Lambda@Edge cookie, and the two must never clash.
+ */
+export const SESSION_COOKIE = "HUB_SESSION";
 
 /**
  * The value of one cookie from the Cookie header, or undefined. If the cookie
@@ -32,7 +35,7 @@ export interface JwtIdentityOptions {
 }
 
 /**
- * Identifies editors from the signed TOKEN cookie. A request with no token, or
+ * Identifies editors from the signed HUB_SESSION cookie. A request with no token, or
  * a token that fails any check, is not identified (so requireRole gives a
  * 401). Otherwise the role comes from `users`, and someone with no row is a
  * viewer. The name in the token is kept on their row, with an audit entry.
@@ -50,7 +53,7 @@ export function createJwtIdentity({ verifier, users }: JwtIdentityOptions): Edit
       req: IdentifiableRequest,
       requestId?: string,
     ): Promise<EditorIdentity | undefined> {
-      const token = cookieValue(req.headers.cookie, TOKEN_COOKIE);
+      const token = cookieValue(req.headers.cookie, SESSION_COOKIE);
       if (token === undefined) return undefined;
 
       const result = verifier.verify(token);

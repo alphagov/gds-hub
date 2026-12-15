@@ -340,6 +340,8 @@ export interface EditIndexViewModel extends ListingViewModel {
   readonly description: string;
   /** The link to manage who can edit. Only for admins. */
   readonly manageMembers: LinkItem | null;
+  /** Where the sign-out form posts, when the app signs people in. */
+  readonly signOutAction: string | null;
 }
 
 /** A kind of record's list, with a link to add one. */
@@ -463,6 +465,8 @@ export interface ErrorViewModel extends PageViewModel {
   readonly requestId?: string;
   /** On the 403 page: the person is signed in, and should ask a Hub admin for access. */
   readonly askAnAdmin?: boolean;
+  /** On the 401 page, when the app can sign people in: where to sign in and come back. */
+  readonly signInHref?: string;
 }
 
 export interface Views {

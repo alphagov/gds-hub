@@ -208,11 +208,12 @@ describe("checking the sign-in token", () => {
   // A key pair made when the tests run, and thrown away after.
   const { publicKey, privateKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
   const publicPem = publicKey.export({ type: "spki", format: "pem" }).toString();
+  const privatePem = privateKey.export({ type: "pkcs8", format: "pem" }).toString();
   const jwtMode = {
     ...validEnv,
     EDIT_MODE: "jwt",
     PREVIEW_SIGNING_SECRET: SIGNING_SECRET,
-    EDIT_JWT_PUBLIC_KEY: publicPem,
+    EDIT_JWT_PRIVATE_KEY: privatePem,
     EDIT_JWT_ISSUER: "test-issuer",
     EDIT_JWT_AUDIENCE: "hub.test",
   };
@@ -221,8 +222,21 @@ describe("checking the sign-in token", () => {
     expect(loadConfig(jwtMode)).toMatchObject({
       editMode: "jwt",
       previewSigningSecret: SIGNING_SECRET,
-      jwt: { publicKey: publicPem, issuer: "test-issuer", audience: "hub.test" },
+      jwt: { privateKey: privatePem.trim(), issuer: "test-issuer", audience: "hub.test" },
     });
+  });
+
+  it("makes the public key from the private key", () => {
+    const config = loadConfig(jwtMode);
+    expect(config.jwt?.publicKey).toBe(publicPem);
+  });
+
+  it("accepts line breaks written as \\n", () => {
+    const config = loadConfig({
+      ...jwtMode,
+      EDIT_JWT_PRIVATE_KEY: privatePem.replaceAll("\n", "\\n"),
+    });
+    expect(config.jwt?.privateKey).toBe(privatePem.trim());
   });
 
   it("names every missing setting, so the app won't start without them", () => {
@@ -233,23 +247,37 @@ describe("checking the sign-in token", () => {
     expect(error).toBeInstanceOf(ConfigError);
     expect(error.issues.map((issue) => issue.split(":")[0])).toEqual([
       "PREVIEW_SIGNING_SECRET",
-      "EDIT_JWT_PUBLIC_KEY",
+      "EDIT_JWT_PRIVATE_KEY",
       "EDIT_JWT_AUDIENCE",
     ]);
   });
 
-  it("refuses a private key, and never repeats it", () => {
-    const privatePem = privateKey.export({ type: "pkcs8", format: "pem" }).toString();
+  it("refuses a public key", () => {
     const error = captureError(() =>
-      loadConfig({ ...jwtMode, EDIT_JWT_PUBLIC_KEY: privatePem }),
+      loadConfig({ ...jwtMode, EDIT_JWT_PRIVATE_KEY: publicPem }),
     ) as ConfigError;
 
-    expect(error.issues).toEqual(["EDIT_JWT_PUBLIC_KEY: must be a PEM public key"]);
-    expect(error.message).not.toContain(privatePem.slice(40, 80));
+    expect(error.issues).toEqual(["EDIT_JWT_PRIVATE_KEY: must be a PEM private key"]);
+  });
+
+  it("refuses a short key, and never repeats it", () => {
+    const short = generateKeyPairSync("rsa", { modulusLength: 1024 })
+      .privateKey.export({ type: "pkcs8", format: "pem" })
+      .toString();
+    const error = captureError(() =>
+      loadConfig({ ...jwtMode, EDIT_JWT_PRIVATE_KEY: short }),
+    ) as ConfigError;
+
+    expect(error.issues).toEqual([
+      "EDIT_JWT_PRIVATE_KEY: must be an RSA private key of at least 2048 bits",
+    ]);
+    expect(error.message).not.toContain(short.slice(40, 80));
   });
 
   it("refuses text that is not a key", () => {
-    expect(() => loadConfig({ ...jwtMode, EDIT_JWT_PUBLIC_KEY: "not-a-key" })).toThrow(ConfigError);
+    expect(() => loadConfig({ ...jwtMode, EDIT_JWT_PRIVATE_KEY: "not-a-key" })).toThrow(
+      ConfigError,
+    );
   });
 
   it("isn't needed in test mode", () => {
@@ -259,5 +287,112 @@ describe("checking the sign-in token", () => {
       PREVIEW_SIGNING_SECRET: SIGNING_SECRET,
     });
     expect(config.jwt).toBeUndefined();
+  });
+
+  describe("sign-in with Google", () => {
+    const CLIENT_SECRET = "an-invented-client-secret";
+    const signIn = {
+      ...jwtMode,
+      SIGN_IN_CLIENT_ID: "hub-client",
+      SIGN_IN_CLIENT_SECRET: CLIENT_SECRET,
+      SIGN_IN_ALLOWED_DOMAINS: "new.example.gov.uk, Old.Example.gov.uk",
+      HUB_URL: "https://hub.example.gov.uk",
+    };
+
+    it("is off unless it is set", () => {
+      expect(loadConfig(jwtMode).jwt?.signIn).toBeUndefined();
+    });
+
+    it("uses Google, and lower-cases the domains", () => {
+      expect(loadConfig(signIn).jwt?.signIn).toEqual({
+        issuer: "https://accounts.google.com",
+        clientId: "hub-client",
+        clientSecret: CLIENT_SECRET,
+        allowedDomains: ["new.example.gov.uk", "old.example.gov.uk"],
+        hubUrl: "https://hub.example.gov.uk",
+      });
+    });
+
+    it("names every missing setting, and never repeats the secret", () => {
+      const error = captureError(() =>
+        loadConfig({ ...jwtMode, SIGN_IN_CLIENT_SECRET: CLIENT_SECRET }),
+      ) as ConfigError;
+
+      expect(error.issues.map((issue) => issue.split(":")[0])).toEqual([
+        "SIGN_IN_CLIENT_ID",
+        "SIGN_IN_ALLOWED_DOMAINS",
+        "HUB_URL",
+      ]);
+      expect(error.message).not.toContain(CLIENT_SECRET);
+    });
+
+    it("is refused outside jwt mode", () => {
+      const error = captureError(() =>
+        loadConfig({ ...validEnv, SIGN_IN_CLIENT_ID: "hub-client" }),
+      ) as ConfigError;
+      expect(error.issues).toEqual(["SIGN_IN_CLIENT_ID: only used when EDIT_MODE is jwt"]);
+    });
+
+    it("refuses an address that isn't https", () => {
+      const error = captureError(() =>
+        loadConfig({
+          ...signIn,
+          NODE_ENV: "production",
+          SIGN_IN_ISSUER: "http://localhost:9000",
+          HUB_URL: "http://localhost:3000",
+        }),
+      ) as ConfigError;
+      expect(error.issues.map((issue) => issue.split(":")[0])).toEqual([
+        "SIGN_IN_ISSUER",
+        "HUB_URL",
+      ]);
+    });
+
+    it("allows http to this machine outside production, for the tests", () => {
+      const config = loadConfig({
+        ...signIn,
+        NODE_ENV: "test",
+        SIGN_IN_ISSUER: "http://localhost:9000",
+        HUB_URL: "http://localhost:3000",
+      });
+      expect(config.jwt?.signIn).toMatchObject({
+        issuer: "http://localhost:9000",
+        hubUrl: "http://localhost:3000",
+      });
+    });
+
+    it.each([
+      "https://accounts.google.com/",
+      "https://issuer.example/v2.0?x=1",
+      "https://issuer.example#a",
+    ])("refuses an issuer that can't match the provider's exactly: %s", (value) => {
+      const error = captureError(() =>
+        loadConfig({ ...signIn, SIGN_IN_ISSUER: value }),
+      ) as ConfigError;
+      expect(error.issues).toEqual([
+        "SIGN_IN_ISSUER: must have no trailing slash, query or fragment",
+      ]);
+    });
+
+    it("accepts an issuer with a path, as other providers use", () => {
+      const config = loadConfig({
+        ...signIn,
+        SIGN_IN_ISSUER: "https://issuer.example/tenant/v2.0",
+      });
+      expect(config.jwt?.signIn?.issuer).toBe("https://issuer.example/tenant/v2.0");
+    });
+
+    it("refuses a Hub address with a path", () => {
+      expect(() => loadConfig({ ...signIn, HUB_URL: "https://hub.example.gov.uk/edit" })).toThrow(
+        ConfigError,
+      );
+    });
+
+    it("refuses a domain list with something that isn't a domain", () => {
+      const error = captureError(() =>
+        loadConfig({ ...signIn, SIGN_IN_ALLOWED_DOMAINS: "example.gov.uk, @gmail.com" }),
+      ) as ConfigError;
+      expect(error.issues.map((issue) => issue.split(":")[0])).toEqual(["SIGN_IN_ALLOWED_DOMAINS"]);
+    });
   });
 });

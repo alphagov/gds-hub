@@ -40,7 +40,7 @@ describe("local tokens", () => {
   it("pass the app's check with the settings printed for .env", () => {
     const keys = ensureLocalKeys(tempDir());
     const env = Object.fromEntries(
-      localEnvSettings(keys.publicKey).map((line) => {
+      localEnvSettings(keys.privateKey).map((line) => {
         const [name = "", ...rest] = line.split("=");
         return [name, rest.join("=").replace(/^"|"$/g, "")];
       }),

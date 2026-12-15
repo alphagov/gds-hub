@@ -69,6 +69,14 @@ describe("a token that passes every check", () => {
     });
   });
 
+  it("gives when the person signed in, when it says", () => {
+    const token = signToken(goodClaims({ auth_time: NOW_SECONDS - 600 }), privateKey);
+    expect(verifier.verify(token)).toEqual({
+      ok: true,
+      claims: { email: "editor@example.com", name: "Eden Editor", authTime: NOW_SECONDS - 600 },
+    });
+  });
+
   it("is accepted when the audience is one of several", () => {
     const token = signToken(goodClaims({ aud: ["other.test", AUDIENCE] }), privateKey);
     expect(verifier.verify(token).ok).toBe(true);
@@ -157,6 +165,11 @@ describe("a token that is refused", () => {
   it("has the wrong audience", () => {
     const token = signToken(goodClaims({ aud: "other.test" }), privateKey);
     expect(verifier.verify(token)).toEqual({ ok: false, reason: "audience" });
+  });
+
+  it("says when the person signed in with something that isn't a time", () => {
+    const token = signToken(goodClaims({ auth_time: "yesterday" }), privateKey);
+    expect(verifier.verify(token)).toEqual({ ok: false, reason: "malformed" });
   });
 
   it("has no email", () => {
