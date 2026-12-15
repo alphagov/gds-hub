@@ -201,7 +201,7 @@ async function firstTableWithUnrecordedRows(
 
 /**
  * Drops the relations that were found and checked, then the app's functions,
- * enums and migration history schema. Every DROP is RESTRICT.
+ * enums, the pg_trgm extension and the migration history schema. Every DROP is RESTRICT.
  */
 async function dropFound(tx: Transaction, relations: readonly Relation[]): Promise<void> {
   const isView = ({ schema, name }: Relation) =>
@@ -215,6 +215,8 @@ async function dropFound(tx: Transaction, relations: readonly Relation[]): Promi
   await tx.execute(sql`DROP FUNCTION IF EXISTS ${sql.join(functions, sql`, `)} RESTRICT`);
   const enums = APP_ENUM_NAMES.map((name) => qualified(APP_SCHEMA, name));
   await tx.execute(sql`DROP TYPE IF EXISTS ${sql.join(enums, sql`, `)} RESTRICT`);
+  // The extension migration 0007 creates, whose functions and types sit in the app's schema.
+  await tx.execute(sql`DROP EXTENSION IF EXISTS pg_trgm RESTRICT`);
   await tx.execute(sql`DROP SCHEMA IF EXISTS ${sql.identifier(MIGRATIONS_SCHEMA)} RESTRICT`);
 }
 

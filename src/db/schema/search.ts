@@ -23,10 +23,12 @@ export const SEARCHABLE_ENTITY_TYPES = [
 export type SearchableEntityType = (typeof SEARCHABLE_ENTITY_TYPES)[number];
 
 /**
- * One row per searchable record (pages with status "published", which is every page the app writes).
+ * One row per searchable record. Every page is included: the app shows every
+ * page, and so does search.
  *
  * The view and the generated search_vector columns are created by the
- * hand-written migration drizzle/0001_search.sql, not by drizzle-kit, so this
+ * hand-written migrations drizzle/0001_search.sql, drizzle/0006_search_page_type.sql and
+ * drizzle/0008_search_kind.sql, not by drizzle-kit, so this
  * is declared `.existing()` and the search_vector columns aren't in the table
  * definitions. Weights: A = title or name, B = summary or description, C = body.
  */
@@ -41,4 +43,8 @@ export const searchIndex = pgView("search_index", {
   snippetSource: text("snippet_source").notNull(),
   searchVector: tsvector("search_vector").notNull(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull(),
+  // A page's page_type, so a result can link to the right section. Null for other records.
+  entitySubtype: text("entity_subtype"),
+  // What the record is, for the type filter: the entity type, or for a page its page type.
+  kind: text("kind").notNull(),
 }).existing();

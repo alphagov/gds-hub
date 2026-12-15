@@ -37,3 +37,81 @@
 .app-contents [aria-current="page"] {
   font-weight: 700;
 }
+
+/* Search results (views/pages/search.njk). */
+.app-search-results {
+  margin-top: 0;
+}
+
+.app-search-results > .app-search-results__item {
+  margin-bottom: 15px;
+}
+
+/* The type of a result. Not govuk-hint, which sets a larger size that wins over govuk-body-s. */
+.app-search-results .app-search-results__kind {
+  color: #505a5f;
+  font-size: 0.875rem;
+  line-height: 1.4285714286;
+}
+
+.app-search-results__match,
+.govuk-link:link .app-search-results__match,
+.govuk-link:visited .app-search-results__match {
+  /* GOV.UK focus colour. The text keeps its colour: the browser's default for mark is black. */
+  background-color: #ffdd00;
+  color: inherit;
+  font-weight: inherit;
+}
+
+/* The search box on every page (views/layouts/base.njk). */
+.app-site-search {
+  margin-top: 15px;
+  margin-bottom: 20px;
+}
+
+/* Stacked on small screens, side by side from the tablet breakpoint up. */
+.app-site-search__row {
+  display: block;
+}
+
+.app-site-search__input {
+  width: 100%;
+}
+
+.app-site-search .govuk-button {
+  width: 100%;
+  height: 40px;
+  margin-top: 10px;
+  margin-bottom: 0;
+}
+
+@media (min-width: 40.0625em) {
+  .app-site-search__row {
+    display: flex;
+    align-items: flex-end;
+    gap: 10px;
+  }
+
+  .app-site-search__field {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .app-site-search .govuk-button {
+    flex: none;
+    width: auto;
+    margin-top: 0;
+  }
+}
+
+/* The type filter on the search results page. */
+.app-search-filter {
+  margin-bottom: 30px;
+}
+
+.app-search-filter__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 10px;
+}

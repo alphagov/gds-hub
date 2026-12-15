@@ -13,7 +13,9 @@
 
 {% from "govuk/components/breadcrumbs/macro.njk" import govukBreadcrumbs %}
 {% from "govuk/components/button/macro.njk" import govukButton %}
+{% from "govuk/components/error-summary/macro.njk" import govukErrorSummary %}
 {% from "govuk/components/generic-header/macro.njk" import govukGenericHeader %}
+{% from "govuk/components/input/macro.njk" import govukInput %}
 {% from "govuk/components/notification-banner/macro.njk" import govukNotificationBanner %}
 {% from "govuk/components/phase-banner/macro.njk" import govukPhaseBanner %}
 {% from "govuk/components/service-navigation/macro.njk" import govukServiceNavigation %}
@@ -46,15 +48,43 @@
 {% endblock %}
 
 {% block beforeContent %}
-  {{ govukPhaseBanner({
-    tag: { text: "Beta" },
-    text: "This is a new service."
-  }) }}
+  {#
+    A search box on every page, a plain GET to the search page so it works
+    without JavaScript. It sits above the breadcrumbs and phase banner.
+  #}
+  {% block siteSearch %}
+    {% set searchError = page.search.error if page.search else null %}
+    <form class="app-site-search" action="{{ layout.search.path }}" method="get" role="search" novalidate
+          data-app-search data-app-min-length="{{ layout.search.minLength }}"
+          data-app-error-message="{{ layout.search.tooShortMessage }}">
+      <div class="app-site-search__row">
+        {{ govukInput({
+          id: "site-search",
+          name: "q",
+          type: "search",
+          value: page.search.query if page.search else "",
+          autocomplete: "off",
+          spellcheck: false,
+          label: { text: "Search the GDS Hub", classes: "govuk-visually-hidden" },
+          errorMessage: { text: searchError } if searchError else undefined,
+          formGroup: { classes: "app-site-search__field govuk-!-margin-bottom-0" },
+          classes: "app-site-search__input"
+        }) }}
+        {{ govukButton({ text: "Search", classes: "govuk-!-margin-bottom-0" }) }}
+      </div>
+    </form>
+  {% endblock %}
+  {# Pages that filter what the search box finds put their filters here, directly below it. #}
+  {% block belowSiteSearch %}{% endblock %}
   {% block breadcrumbs %}
     {% if page.breadcrumbs | length %}
       {{ govukBreadcrumbs({ items: page.breadcrumbs }) }}
     {% endif %}
   {% endblock %}
+  {{ govukPhaseBanner({
+    tag: { text: "Beta" },
+    text: "This is a new service."
+  }) }}
 {% endblock %}
 
 {#
@@ -63,6 +93,17 @@
 #}
 {% block content %}
   {% set hasContents = page.contents and page.contents.groups | length %}
+  {#
+    The search box's problem: shown by the page script for a query that is too
+    short, and from the start when the server found it. Hidden otherwise.
+  #}
+  <div class="app-search-error" data-app-search-error {% if not (page.search and page.search.error) %}hidden{% endif %}>
+    {{ govukErrorSummary({
+      titleText: "There is a problem",
+      errorList: [{ text: layout.search.tooShortMessage, href: "#site-search" }],
+      disableAutoFocus: not (page.search and page.search.error)
+    }) }}
+  </div>
   {#
     Shown while the editor is not verified (layout.editNotice): on the editing
     pages and the error pages that follow them.

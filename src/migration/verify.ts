@@ -7,6 +7,7 @@ import type { Logger } from "../lib/logger.js";
 import type { MigrationSnapshot, Repositories } from "../repositories/index.js";
 import { valuesEqual } from "../services/audit/changes.js";
 import { createCatalogueService } from "../services/catalogue/catalogue-service.js";
+import { createSearchService } from "../services/search/search-service.js";
 import { createContentService } from "../services/content/content-service.js";
 import { createRedirectService } from "../services/redirects/redirect-service.js";
 import {
@@ -169,6 +170,7 @@ async function startApp(input: VerifyInput): Promise<RunningApp> {
     logger: input.logger,
     catalogue: createCatalogueService(input.repositories),
     content: createContentService(input.repositories),
+    search: createSearchService(input.repositories),
     redirects: createRedirectService(input.repositories),
   });
   const server: Server = await new Promise((resolve, reject) => {

@@ -23,7 +23,7 @@ This does not meet the Identity rule in `CLAUDE.md`, which says every `/edit/*` 
 
 ## Preview
 
-Each edit form posts to `/edit/:entity/preview` (or `/edit/:entity/:id/preview`). The preview service (`src/services/editing/preview-service.ts`) builds the same details the reader's page uses, with the typed values in place of the saved ones, and only reads. The page carries `page.preview` in its view model and `noindex, nofollow`. Save and publish (`/save`) and continue editing (`/continue`) send back a payload signed by `src/editing/preview-signing.ts`.
+Each edit form posts to `/edit/:entity/preview` (or `/edit/:entity/:id/preview`). The preview service (`src/services/editing/preview-service.ts`) builds the same details the reader's page uses, with the typed values in place of the saved ones, and only reads. The page carries `page.preview` in its view model and `noindex, nofollow`. Save (`/save`) and continue editing (`/continue`) send back a payload signed by `src/editing/preview-signing.ts`.
 
 The payload holds the typed text, the kind of record, its id, the actor and the time it was made. It is signed, not encrypted, and is refused if it was changed, is older than 30 minutes, or was made for another actor or record. In test mode every editor is the same actor, so a payload isn’t tied to one person. With `EDIT_MODE=jwt` it is tied to the signed-in editor's email. Values are parsed again with the normal form checks on save. The signing key is `PREVIEW_SIGNING_SECRET` (at least 32 characters), needed whenever editing is on (`EDIT_MODE=test` or `jwt`).
 

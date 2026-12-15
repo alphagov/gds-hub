@@ -15,7 +15,7 @@ The Phase 9b **Done when** list in `docs/build-plan.md` is met in code, and unpr
 ## What was built
 
 - Removed the `pages` entry, the `markdown` field kind (`MarkdownField`, its form parsing and its textarea) and the `publishedAtField` setting with `withPublishedAt`, which only pages used.
-- Removed the pages case from the preview service (`blankPage`, `sectionOf`, `ownerChosen`), the `pages/content-page.njk` preview variant and the "not shown to readers" and "Save draft" banner variants. The preview banner always says "Save and publish".
+- Removed the pages case from the preview service (`blankPage`, `sectionOf`, `ownerChosen`), the `pages/content-page.njk` preview variant and the "not shown to readers" and "Save draft" banner variants. The preview banner always says "Save".
 - Read side: `ContentReadRepository` no longer filters on `pages.status`. Its methods are now `listPages`, `findPage` and `listServiceGuides` (were `publishedPages`, `publishedPage` and `publishedServiceGuides`).
 - The seed's draft "On-call handbook" guide is now an ordinary published guide, so it shows on the service page, in the guidance list and in search.
 - Tests: page editing and preview tests were removed or pointed at tools. New tests check that `/edit/pages/*` is not found (unit and e2e), that a page stored as `draft` is still listed and found, that the search view still hides a page whose status is not `published`, and that content pages have no edit links.

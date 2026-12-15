@@ -3,6 +3,7 @@ import {
   documentTitle,
   ERROR_PAGES,
   HOME_PATH,
+  SECTION_LIST,
   SECTIONS,
   SERVICE_NAME,
 } from "../../src/site-map.js";
@@ -25,6 +26,27 @@ test("the home page shows the service name and the beta banner", async ({ page }
   await expect(page).toHaveTitle(SERVICE_NAME);
   await expect(mainHeading(page)).toHaveText(SERVICE_NAME);
   await expect(page.locator(".govuk-phase-banner")).toContainText("Beta");
+});
+
+test("the beta banner is below the breadcrumbs, or the search box when there are none, on every page", async ({
+  page,
+}) => {
+  for (const path of [
+    HOME_PATH,
+    ...SECTION_LIST.map((section) => section.path),
+    "/search?q=tool",
+  ]) {
+    await page.goto(path);
+
+    const banner = page.locator(".govuk-phase-banner");
+    await expect(banner, path).toHaveCount(1);
+    const bannerTop = (await banner.boundingBox())?.y ?? 0;
+    const search = page.getByRole("search");
+    expect(bannerTop, path).toBeGreaterThan(((await search.boundingBox())?.y ?? 0) + 1);
+    for (const breadcrumbs of await page.locator(".govuk-breadcrumbs").all()) {
+      expect(bannerTop, path).toBeGreaterThan((await breadcrumbs.boundingBox())?.y ?? Infinity);
+    }
+  }
 });
 
 test("the header shows the service name and takes you to the home page", async ({ page }) => {

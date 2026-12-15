@@ -28,7 +28,7 @@ export const pageType = pgEnum("page_type", [
   "whats_new",
 ]);
 
-/** No longer read by the app: every page is shown. Only the search_index view filters on it, until the column is dropped. */
+/** No longer read by anything: every page is shown and searched. To be dropped with pages.status. */
 export const contentStatus = pgEnum("content_status", ["draft", "published"]);
 
 /**

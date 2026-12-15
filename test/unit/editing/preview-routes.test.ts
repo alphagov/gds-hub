@@ -8,6 +8,7 @@ import { silentLogger } from "../../../src/lib/logger.js";
 import { fakeCatalogue } from "../catalogue-fixtures.js";
 import { fakeContent } from "../content-fixtures.js";
 import { noRedirects, startApp, testConfig, type RunningApp } from "../helpers.js";
+import { noSearch } from "../search-fixtures.js";
 import { CHANGED_AT, fakeEditService, type FakeEditService } from "./edit-fixtures.js";
 
 // Preview: the editor's values shown on the normal page, with nothing saved,
@@ -17,7 +18,7 @@ vi.setConfig({ testTimeout: 30_000 });
 
 const SECRET = "route-test-secret-".padEnd(40, "x");
 const TEST_MODE_ACTOR = "system:unauthenticated_test_mode";
-const SAVE = "Save and publish";
+const SAVE = "Save";
 const EDIT_AGAIN = "Continue editing";
 
 let running: RunningApp | undefined;
@@ -37,6 +38,7 @@ async function start(
       logger: silentLogger,
       catalogue: fakeCatalogue(),
       content: fakeContent(),
+      search: noSearch,
       redirects: noRedirects,
       ...(options.off
         ? {}
@@ -183,7 +185,8 @@ describe("previewing a change", () => {
     const $ = cheerio.load(html);
 
     expect(response.status).toBe(400);
-    expect($(".govuk-error-summary").length).toBe(1);
+    // The search box in the layout has its own error summary, hidden until needed.
+    expect($(".govuk-error-summary").not("[data-app-search-error] *").length).toBe(1);
     expect($(".govuk-notification-banner").text()).not.toMatch(/not saved/i);
     expect(service.writes).toEqual([]);
   });

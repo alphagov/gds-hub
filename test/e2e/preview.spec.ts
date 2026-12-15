@@ -48,7 +48,7 @@ test("save and publish from a preview saves what was previewed", async ({ page }
 
   await page.getByLabel("Description").fill("Published from a preview.");
   await page.getByRole("button", { name: "Preview" }).click();
-  await page.getByRole("button", { name: "Save and publish" }).click();
+  await page.getByRole("button", { name: "Save" }).click();
 
   await expect(page.getByText(/saved|updated/i).first()).toBeVisible();
   await page.goto(`/vendors/${slug}`);
@@ -80,7 +80,7 @@ test("a preview of a record that has not been added yet saves it only when you c
   await expect(page.locator(".govuk-notification-banner")).toContainText(NOT_SAVED);
   expect((await page.request.get(`/vendors/${slug}`)).status()).toBe(404);
 
-  await page.getByRole("button", { name: "Save and publish" }).click();
+  await page.getByRole("button", { name: "Save" }).click();
   expect((await page.request.get(`/vendors/${slug}`)).status()).toBe(200);
 });
 
@@ -120,7 +120,7 @@ test("the page for a preview that can't be saved passes the accessibility checks
   await page.getByRole("button", { name: "Preview" }).click();
   // Stands in for a preview left open until it expired.
   await page.route("**/save", (route) => route.continue({ postData: "preview=expired" }));
-  await page.getByRole("button", { name: "Save and publish" }).click();
+  await page.getByRole("button", { name: "Save" }).click();
 
   await expect(page.getByRole("heading", { name: "The preview can’t be saved" })).toBeVisible();
   expect(await accessibilityViolations(page)).toEqual([]);

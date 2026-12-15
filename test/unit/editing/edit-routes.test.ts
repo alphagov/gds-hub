@@ -14,6 +14,7 @@ import { systemActor } from "../../../src/services/audit/actor.js";
 import { fakeCatalogue } from "../catalogue-fixtures.js";
 import { fakeContent } from "../content-fixtures.js";
 import { noRedirects, startApp, testConfig, type RunningApp } from "../helpers.js";
+import { noSearch } from "../search-fixtures.js";
 import {
   CHANGED_AT,
   fakeEditService,
@@ -68,6 +69,7 @@ async function start({
       logger: silentLogger,
       catalogue: fakeCatalogue(),
       content: fakeContent(),
+      search: noSearch,
       redirects,
       ...(editing === undefined ? {} : { editing }),
     }),

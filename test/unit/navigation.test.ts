@@ -11,11 +11,16 @@ function itemFor(path: string, name: string, section?: SectionKey): NavigationIt
 const { tools, policies, services } = SECTIONS;
 
 describe("serviceNavigation", () => {
-  it("lists every section in order", () => {
+  it("lists every section in order, except search, which is a box on every page", () => {
     const listed = serviceNavigation(HOME_PATH).map(({ text, href }) => ({ text, href }));
 
-    expect(listed).toEqual(SECTION_LIST.map(({ name, path }) => ({ text: name, href: path })));
-    expect(listed).toHaveLength(6);
+    expect(listed).toEqual(
+      SECTION_LIST.filter(({ path }) => path !== SECTIONS.search.path).map(({ name, path }) => ({
+        text: name,
+        href: path,
+      })),
+    );
+    expect(listed).toHaveLength(5);
   });
 
   it("marks nothing on the home page", () => {
