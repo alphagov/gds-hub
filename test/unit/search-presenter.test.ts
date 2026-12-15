@@ -57,6 +57,15 @@ describe("a result's title found from the middle of a word", () => {
     ]);
   });
 
+  it("treats regular expression characters in the typed words literally", () => {
+    expect(titlePartsFor("c++", "Learn C++ today")).toEqual([
+      { text: "Learn ", match: false },
+      { text: "C++", match: true },
+      { text: " today", match: false },
+    ]);
+    expect(titlePartsFor("(a+)+$", "aaaaaaaaaaaaaaaaaaaaaaaaaaaa!")).toEqual([]);
+  });
+
   it("marks only the typed characters of a word the database marked whole", () => {
     const page = presentSearch(
       { kind: "ok", text: "cha" },

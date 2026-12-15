@@ -94,7 +94,17 @@ export function snippetParts(snippet: string): SnippetPart[] {
  * other forms of a word).
  */
 function markTyped(text: string, words: readonly string[]): SnippetPart[] {
-  const pattern = new RegExp([...words].sort((a, b) => b.length - a.length).join("|"), "giu");
+  const typed = words.filter((word) => word !== "");
+  if (typed.length === 0) return [];
+  // Typed words are user input: escape them so they match literally and
+  // cannot change the meaning of the expression.
+  const pattern = new RegExp(
+    typed
+      .map((word) => word.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&"))
+      .sort((a, b) => b.length - a.length)
+      .join("|"),
+    "giu",
+  );
   const parts: SnippetPart[] = [];
   let end = 0;
   for (const found of text.matchAll(pattern)) {
