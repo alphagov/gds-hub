@@ -2,7 +2,7 @@
 {% from "govuk/components/button/macro.njk" import govukButton %}
 
 {% block body %}
-  <p class="govuk-body">You need to be signed in with your Google account to change the {{ layout.serviceName }}. Your sign-in may have run out.</p>
+  <p class="govuk-body">You need to be signed in with your Google account to use the {{ layout.serviceName }}. Your sign-in may have run out.</p>
   {% if page.signInHref %}
     {{ govukButton({ text: "Sign in", href: page.signInHref }) }}
   {% else %}

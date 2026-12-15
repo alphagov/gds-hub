@@ -139,7 +139,7 @@ export const TEST_ROUTES = {
 } as const;
 
 export const ERROR_PAGES = {
-  401: { title: "You need to sign in to make changes" },
+  401: { title: "You need to sign in" },
   403: { title: "You do not have permission to view this page" },
   404: { title: "Page not found" },
   500: { title: "Sorry, there is a problem with the service" },

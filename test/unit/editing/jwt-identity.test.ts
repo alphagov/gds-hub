@@ -3,6 +3,7 @@ import { beforeAll, describe, expect, it, vi } from "vitest";
 import {
   cookieValue,
   createJwtIdentity,
+  EDITOR_SIGN_IN_SECONDS,
   SESSION_COOKIE,
 } from "../../../src/editing/jwt-identity.js";
 import { signToken } from "../../../src/editing/jwt-signer.js";
@@ -36,6 +37,7 @@ function token(claims: Readonly<Record<string, unknown>> = {}): string {
       iss: ISSUER,
       aud: AUDIENCE,
       iat: now,
+      auth_time: now,
       exp: now + 3600,
       ...claims,
     },
@@ -171,6 +173,49 @@ describe("identifying an editor from the token cookie", () => {
     expect(identity?.actor.name).toBe("Stored Name");
     expect(update).not.toHaveBeenCalled();
   });
+});
+
+describe("how long since signing in", () => {
+  const nowSeconds = () => Math.floor(Date.now() / 1000);
+
+  async function identifyAs(role: UserRecord["role"] | undefined, claims: Record<string, unknown>) {
+    const { users } = fakeUsers(role === undefined ? undefined : user({ role }));
+    return createJwtIdentity({ verifier, users }).identify(
+      request(`${SESSION_COOKIE}=${token(claims)}`),
+    );
+  }
+
+  it.each(["editor", "admin"] as const)(
+    "lets an %s in just before they must sign in again",
+    async (role) => {
+      const identity = await identifyAs(role, {
+        auth_time: nowSeconds() - EDITOR_SIGN_IN_SECONDS + 60,
+      });
+      expect(identity?.role).toBe(role);
+    },
+  );
+
+  it.each(["editor", "admin"] as const)(
+    "makes an %s sign in again after the limit",
+    async (role) => {
+      const identity = await identifyAs(role, {
+        auth_time: nowSeconds() - EDITOR_SIGN_IN_SECONDS - 60,
+      });
+      expect(identity).toBeUndefined();
+    },
+  );
+
+  it("makes an editor whose token has no sign-in time sign in again", async () => {
+    expect(await identifyAs("editor", { auth_time: undefined })).toBeUndefined();
+  });
+
+  it.each([["viewer" as const], [undefined]])(
+    "lets a reader (%s) in for the whole session",
+    async (role) => {
+      const identity = await identifyAs(role, { auth_time: nowSeconds() - 7 * 60 * 60 });
+      expect(identity?.role).toBe("viewer");
+    },
+  );
 });
 
 describe("reading one cookie", () => {

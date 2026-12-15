@@ -56,14 +56,17 @@ function isErrorStatus(status: number): status is ErrorStatus {
   return Object.hasOwn(ERROR_TEMPLATES, status);
 }
 
+function isSignInPage(req: Request): boolean {
+  return req.path === SIGN_IN_PATH || req.path.startsWith(`${SIGN_IN_PATH}/`);
+}
+
 /**
  * Where to sign in from a 401, coming back to the page asked for. After a
  * form post there is no page to come back to, so it is the edit pages.
  */
 function signInHref(req: Request): string {
   // A refused sign-in's own address is never somewhere to come back to.
-  const fromSignIn = req.path === SIGN_IN_PATH || req.path.startsWith(`${SIGN_IN_PATH}/`);
-  const returnTo = req.method === "GET" && !fromSignIn ? req.originalUrl : EDIT_PATH;
+  const returnTo = req.method === "GET" && !isSignInPage(req) ? req.originalUrl : EDIT_PATH;
   return `${SIGN_IN_PATH}?${new URLSearchParams({ returnTo }).toString()}`;
 }
 
@@ -121,6 +124,13 @@ export function errorHandler(
     }
 
     res.set("Cache-Control", "no-store");
+
+    // Someone not signed in goes straight to sign-in. A failed sign-in gets
+    // the 401 page instead, so it can't loop.
+    if (status === 401 && options.signIn === true && req.method === "GET" && !isSignInPage(req)) {
+      res.redirect(303, signInHref(req));
+      return;
+    }
 
     if (!isErrorStatus(status)) {
       res

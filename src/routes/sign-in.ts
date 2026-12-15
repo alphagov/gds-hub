@@ -4,6 +4,7 @@ import { cookieValue } from "../editing/jwt-identity.js";
 import type { Session } from "../editing/sign-in/session.js";
 import type { PendingSignIn, SignInProvider } from "../editing/sign-in/sign-in-provider.js";
 import { HttpError } from "../lib/http-error.js";
+import type { Renderer } from "../lib/render.js";
 import { EDIT_PATH, SIGN_IN_PATH, SIGN_OUT_PATH } from "../site-map.js";
 
 // Sign-in and sign-out. Every response is Cache-Control: no-store. A sign-in
@@ -82,6 +83,7 @@ export interface SignInRouterOptions {
 }
 
 export function signInRouter(
+  renderer: Renderer,
   provider: SignInProvider,
   session: Session,
   { secure }: SignInRouterOptions,
@@ -132,7 +134,15 @@ export function signInRouter(
   router.post(SIGN_OUT_PATH, refuseCrossSiteWrites(), (_req, res) => {
     session.end(res);
     res.locals.logger.info("signed out");
-    res.redirect(303, "/");
+    // Not the home page: that needs sign-in, so Google would sign them straight back in.
+    res.redirect(303, SIGN_OUT_PATH);
+  });
+
+  router.get(SIGN_OUT_PATH, async (_req, res) => {
+    await renderer.render(res, "pages/signed-out.njk", {
+      title: "You have signed out",
+      signInHref: SIGN_IN_PATH,
+    });
   });
 
   return router;

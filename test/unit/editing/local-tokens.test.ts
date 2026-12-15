@@ -53,11 +53,16 @@ describe("local tokens", () => {
     if (config.editMode !== "jwt") throw new Error("expected jwt mode");
 
     const verifier = createJwtVerifier(config.jwt);
-    const token = localToken(keys.privateKey, { email: "eden.editor@example.com", name: "Eden" });
+    const now = Math.floor(Date.now() / 1000);
+    const token = localToken(keys.privateKey, {
+      email: "eden.editor@example.com",
+      name: "Eden",
+      now,
+    });
 
     expect(verifier.verify(token)).toEqual({
       ok: true,
-      claims: { email: "eden.editor@example.com", name: "Eden" },
+      claims: { email: "eden.editor@example.com", name: "Eden", authTime: now },
     });
   });
 

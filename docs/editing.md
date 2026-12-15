@@ -52,9 +52,9 @@ The end-to-end tests of sign-in (`test/e2e/signed-in-*.spec.ts`) run against a t
 
 ## Sign-in and roles (`EDIT_MODE=jwt`)
 
-With `EDIT_MODE=jwt`, every `/edit/*` and `/admin/*` request is checked twice:
+With `EDIT_MODE=jwt` and sign-in set up, everyone signs in to read the Hub, not only to edit it. Every request except static files (`/assets` and `public/`), `/health`, `/sign-in` and `/sign-out` must have a valid session (`requireRole(identity, "viewer")` in `src/app.ts`). `/edit/*` and `/admin/*` are then checked again for their role:
 
-1. **Who is it?** `src/editing/jwt-identity.ts` reads the `HUB_SESSION` cookie and checks it with `src/editing/jwt-verifier.ts`. No token, or a token that fails any check, gives a 401 page with a "Sign in" button that comes back to the page asked for (after a form post, to `/edit`).
+1. **Who is it?** `src/editing/jwt-identity.ts` reads the `HUB_SESSION` cookie and checks it with `src/editing/jwt-verifier.ts`. No token, or a token that fails any check, sends a GET straight to sign-in, which comes back to the page asked for. Anything else, and a sign-in that fails, gives a 401 page with a "Sign in" button (after a form post it comes back to `/edit`).
 2. **What may they do?** The email from the token is looked up in `users` (`repos.users.getByEmail`, case doesn't matter). Someone with no row is a `viewer`. `requireRole(identity, minimum)` in `src/editing/editor-identity.ts` lets the request through only for a known role at or above the minimum: `/edit/*` needs `editor`, `/admin/*` needs `admin`. A lower role, or one the code doesn't know, gives a 403 that says to ask a Hub admin.
 
 The role is looked up on every request, so removing someone or lowering their role stops them on their next request, however long their token has left.
@@ -68,7 +68,7 @@ The app signs people in itself, with OpenID Connect (`src/editing/sign-in/` and 
 1. `GET /sign-in?returnTo=<path>` makes a new state, nonce and PKCE verifier, keeps them and the checked `returnTo` path in a short-lived `SIGN_IN` cookie (`HttpOnly`, `SameSite=Lax`, path `/sign-in`, 10 minutes), and sends the browser to Google. With one allowed domain it also sends Google's `hd` hint.
 2. Google sends the browser back to `GET /sign-in/callback`. The app clears the `SIGN_IN` cookie, checks the state, swaps the code for Google's ID token (with the client secret and PKCE verifier), and checks the token with `jose` against Google's published keys: signature (RS256 only), `iss`, `aud`, `exp`, `iat` and `azp`. Then it checks the nonce, that `email_verified` is true, and that both the email's domain and Google's `hd` claim are in `SIGN_IN_ALLOWED_DOMAINS`. `hd` is only set for accounts that GDS manages, so a personal Google account made with a work email address can't sign in.
 3. The app sets its own `HUB_SESSION` cookie and sends the person back to `returnTo`. `returnTo` is only ever a path on the Hub.
-4. `POST /sign-out` (the "Sign out" button on `/edit`) clears the `HUB_SESSION` cookie. The app keeps no list of sessions, so a copy of the cookie taken before sign-out still works until it expires (at most 2 hours). To stop someone at once, lower their role or remove them in `/admin/members`.
+4. `POST /sign-out` (the "Sign out" button on `/edit`) clears the `HUB_SESSION` cookie and shows "You have signed out", not the home page, which would sign them straight back in. The app keeps no list of sessions, so a copy of the cookie taken before sign-out still works until it expires (at most 8 hours, or 3 for editors and admins). To stop someone at once, lower their role or remove them in `/admin/members`.
 
 A sign-in that fails for any reason (cancelled, wrong state or nonce, a token that fails a check, or an account at another domain) gives the 401 page and logs the reason, never the token or email. Every response is `Cache-Control: no-store`.
 
@@ -76,9 +76,9 @@ The routes only use the `SignInProvider` interface (`src/editing/sign-in/sign-in
 
 ### The session
 
-The `HUB_SESSION` cookie is an RS256 JWT that the app signs with `EDIT_JWT_PRIVATE_KEY` and checks with the public key made from it. It holds the email, the name, `iss`, `aud`, `iat`, `exp` and `auth_time` (when the person signed in). Each `/edit` or `/admin` request sets a new one, so a session ends 2 hours after the last request, and always 8 hours after signing in (`src/editing/sign-in/session.ts`). The role is still read from `users` on every request.
+The `HUB_SESSION` cookie is an RS256 JWT that the app signs with `EDIT_JWT_PRIVATE_KEY` and checks with the public key made from it. It holds the email, the name, `iss`, `aud`, `iat`, `exp` and `auth_time` (when the person signed in). A session ends 8 hours after signing in (`src/editing/sign-in/session.ts`). An editor or admin must sign in again 3 hours after signing in: after that their token is treated as missing, and so is a token with no `auth_time` (`src/editing/jwt-identity.ts`). The role is still read from `users` on every request.
 
-The 8 hours is how long a leaver can keep editing after their Google account is suspended, unless they are also removed from `users`.
+The 3 hours is how long a leaver can keep editing after their Google account is suspended, unless they are also removed from `users`. Whether Google asks for a password again when someone signs in again depends on the Google Workspace session settings, not the app.
 
 ### Settings
 
@@ -122,7 +122,7 @@ SIGN_IN_ALLOWED_DOMAINS=example.com
 HUB_URL=http://localhost:3000
 ```
 
-Go to http://localhost:3000/edit and choose "Sign in". To try another role, stop the mock server, start it again with another `MOCK_SIGN_IN_EMAIL` (`eden.editor@example.com` or `val.viewer@example.com`), and sign out and in again. Without `MOCK_SIGN_IN_EMAIL` it signs in the editor.
+Go to http://localhost:3000/edit, which sends you to sign in. To try another role, stop the mock server, start it again with another `MOCK_SIGN_IN_EMAIL` (`eden.editor@example.com` or `val.viewer@example.com`), and sign out and in again. Without `MOCK_SIGN_IN_EMAIL` it signs in the editor.
 
 **2. Sign in with real Google.** In a Google Cloud project you may use, make an OAuth client of type "Web application" with the authorised redirect URI `http://localhost:3000/sign-in/callback`. Use its ID and secret as `SIGN_IN_CLIENT_ID` and `SIGN_IN_CLIENT_SECRET`, remove `SIGN_IN_ISSUER` (it is Google unless set), and set `SIGN_IN_ALLOWED_DOMAINS` to your organisation's domains. Give yourself a role with `npm run grant-admin -- <your email>`. Never commit the client secret: keep it in `.env`, which git ignores.
 
@@ -134,7 +134,7 @@ npm run dev:token -- eden.editor@example.com "Eden Editor"
 
 The first run makes a key pair in `.local-keys/` (git-ignored). Every run prints the lines to add to `.env` (`EDIT_MODE=jwt` and the three `EDIT_JWT_*` settings, including the private key) and then the token. Restart the app after changing `.env`, then set a cookie called `HUB_SESSION` with the token as its value for the Hub's address, for example in your browser's developer tools. Use the seed's people to try each role: `avery.admin@example.com` (admin), `eden.editor@example.com` (editor) and `val.viewer@example.com` (viewer).
 
-The tokens use the issuer `gds-hub-local`, so they can't pass the check in a real environment. The script refuses to run with `NODE_ENV=production`, and the tokens last 8 hours.
+The tokens use the issuer `gds-hub-local`, so they can't pass the check in a real environment. The script refuses to run with `NODE_ENV=production`, and the tokens last 8 hours (editors and admins must make a new one after 3).
 
 ### Going live
 
@@ -142,11 +142,11 @@ This change has everything the app needs. Sign-in only switches on once its sett
 
 What changes for people:
 
-- **Readers:** nothing. Anyone inside the IP allow-list can still read the Hub without signing in.
-- **Editors:** they choose "Sign in", pick their GDS Google account, and come back to the page they were on. Only people an admin has listed can edit. Today, in test mode, anyone on the network can.
+- **Readers:** they sign in with their GDS Google account to read the Hub, and again 8 hours later.
+- **Editors:** like readers, they pick their GDS Google account and come back to the page they were on, and sign in again 3 hours later. Only people an admin has listed can edit. Today, in test mode, anyone on the network can.
 - **Admins:** they decide who can edit at `/admin/members`. Removing someone stops them on their next request.
-- **Sessions:** people stay signed in while they work. They are signed out after 2 hours with no activity, and always after 8 hours.
-- **Leavers:** removing someone from `/admin/members` stops them at once, on their next request. If they are only suspended in Google, they can keep editing for up to 8 hours, until their session ends. Remove leavers from `/admin/members` as part of offboarding.
+- **Sessions:** readers sign in again 8 hours after signing in, editors and admins 3 hours after.
+- **Leavers:** removing someone from `/admin/members` stops them at once, on their next request. If they are only suspended in Google, they can keep editing for up to 3 hours, and reading for up to 8. Remove leavers from `/admin/members` as part of offboarding.
 
 To go live in an environment:
 
@@ -169,13 +169,13 @@ The infrastructure work is a second pull request, after this one is merged:
   - Look the two secrets up and pass them to the service as `SIGN_IN_CLIENT_SECRET` and `EDIT_JWT_PRIVATE_KEY`.
   - Pass `SIGN_IN_CLIENT_ID`, `SIGN_IN_ALLOWED_DOMAINS` (the old and the new GDS domain), `HUB_URL`, `EDIT_JWT_ISSUER` and `EDIT_JWT_AUDIENCE` as variables, never hard-coded in a public file.
   - Replace `test_mode_editing` with a switch that sets `EDIT_MODE=jwt`, and keep `PREVIEW_SIGNING_SECRET`.
-  - Check that CloudFront sends `/edit*`, `/admin*`, `/sign-in*` and `/sign-out` to the app uncached, with cookies and query strings. The caching of read pages is a later change (see `docs/backlog.md`).
+  - Check that CloudFront sends every path except `/assets/*` to the app uncached, with cookies and query strings. A cached page would skip the sign-in check (see `docs/backlog.md`).
 
 Agree these with the team first:
 
 - ADR-FD005, because sign-in in the app replaces the planned Lambda@Edge.
 - The Hub's address. The Google redirect URI and `HUB_URL` depend on it, so a custom domain later means updating both.
-- Leavers: removing someone from `/admin/members` stops them at once. A person only suspended in Google can keep editing for up to 8 hours.
+- Leavers: removing someone from `/admin/members` stops them at once. A person only suspended in Google can keep editing for up to 3 hours, and reading for up to 8.
 
 ### Managing members
 
