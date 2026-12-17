@@ -3,7 +3,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { createApp } from "../../src/app.js";
 import { silentLogger } from "../../src/lib/logger.js";
 import { presentLastEdited } from "../../src/presenters/last-edited.js";
-import type { SluggedEntityType } from "../../src/repositories/index.js";
+import type { AuditEntry, SluggedEntityType } from "../../src/repositories/index.js";
 import type { LastUpdated } from "../../src/services/audit/audit-service.js";
 import { fakeCatalogue } from "./catalogue-fixtures.js";
 import { fakeContent } from "./content-fixtures.js";
@@ -16,6 +16,23 @@ const AT = new Date("2026-12-09T15:30:00Z");
 
 function change(by: string, subject: string): LastUpdated {
   return { at: AT, by, subject, action: "update" };
+}
+
+function auditEntry(actorName: string, actorSubject: string): AuditEntry {
+  return {
+    id: 1,
+    entityType: "tool",
+    entityId: 1,
+    action: "update",
+    before: { name: "Old" },
+    after: { name: "New" },
+    changedFields: ["name"],
+    actorName,
+    actorSubject,
+    requestId: null,
+    changeSummary: null,
+    createdAt: AT,
+  };
 }
 
 describe("presentLastEdited", () => {
@@ -63,10 +80,10 @@ describe("the read pages", () => {
         content: fakeContent(),
         search: noSearch,
         redirects: noRedirects,
-        lastEdited: {
-          lastUpdatedBySlug: (type, slug) => {
+        history: {
+          historyBySlug: (type, slug) => {
             asked.push([type, slug]);
-            return Promise.resolve(change("Jane <b>Smith</b>", "jane.smith@example.com"));
+            return Promise.resolve([auditEntry("Jane <b>Smith</b>", "jane.smith@example.com")]);
           },
         },
       }),
@@ -94,11 +111,28 @@ describe("the read pages", () => {
     );
   });
 
+  it("list the record's changes with old and new values, escaped", async () => {
+    const $ = cheerio.load(await (await fetch(`${running.baseUrl}/tools/atlas-maker`)).text());
+    const details = $("main .govuk-details").last();
+
+    expect(details.find(".govuk-details__summary-text").text().trim()).toBe("Change history");
+    expect(details.find("h3").text()).toBe(
+      "Updated by Jane <b>Smith</b> on 9 December 2026 at 3:30pm",
+    );
+    expect(
+      details
+        .find("tbody tr")
+        .map((_, row) => $(row).text().replace(/\s+/g, " ").trim())
+        .get(),
+    ).toEqual(["Name Old New"]);
+  });
+
   it("don't say on a listing", async () => {
     asked.length = 0;
     const html = await (await fetch(`${running.baseUrl}/tools`)).text();
 
     expect(asked).toEqual([]);
     expect(html).not.toContain("Last edited");
+    expect(html).not.toContain("Change history");
   });
 });

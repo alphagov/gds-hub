@@ -63,6 +63,8 @@ export interface PageViewModel {
   readonly preview?: PreviewViewModel;
   /** When the record on the page last changed, and who changed it. Only on read pages for one record. */
   readonly lastEdited?: LastEditedViewModel | null;
+  /** Each recorded change to the record on the page, newest first. Only on read pages for one record. */
+  readonly changeHistory?: ChangeHistoryViewModel | null;
 }
 
 /** What the preview banner needs: the signed payload and where each button posts. */
@@ -456,6 +458,20 @@ export interface RemoveMemberViewModel extends CataloguePageViewModel {
 export interface LastEditedViewModel {
   /** For example "Last edited by Jane Smith on 9 December 2026". */
   readonly text: string;
+}
+
+export interface TableCell {
+  readonly text: string;
+}
+
+/** The change history at the foot of a record's read page. */
+export interface ChangeHistoryViewModel {
+  readonly changes: readonly {
+    /** For example "Updated by Jane Smith on 9 December 2026 at 3:30pm". */
+    readonly heading: string;
+    /** Field, before and after, for each field an update changed. Empty for other changes. */
+    readonly rows: readonly (readonly [TableCell, TableCell, TableCell])[];
+  }[];
 }
 
 export interface ErrorViewModel extends PageViewModel {

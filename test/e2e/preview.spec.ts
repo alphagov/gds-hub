@@ -52,7 +52,10 @@ test("save and publish from a preview saves what was previewed", async ({ page }
 
   await expect(page.getByText(/saved|updated/i).first()).toBeVisible();
   await page.goto(`/vendors/${slug}`);
-  await expect(page.getByText("Published from a preview.")).toBeVisible();
+  // The text is also in the collapsed change history, so look for the page's own paragraph.
+  await expect(
+    page.getByRole("paragraph").filter({ hasText: "Published from a preview." }),
+  ).toBeVisible();
 });
 
 test("continue editing goes back to the form with what you typed", async ({ page }) => {

@@ -1,0 +1,20 @@
+{# Each recorded change to the record on a read page (page.changeHistory). #}
+{% from "govuk/components/details/macro.njk" import govukDetails %}
+{% from "govuk/components/table/macro.njk" import govukTable %}
+{% if page.changeHistory %}
+  {% set history %}
+    {% for change in page.changeHistory.changes %}
+      <h3 class="govuk-heading-s">{{ change.heading }}</h3>
+      {% if change.rows | length %}
+        {{ govukTable({
+          caption: change.heading,
+          captionClasses: "govuk-visually-hidden",
+          firstCellIsHeader: true,
+          head: [{ text: "Field" }, { text: "Before" }, { text: "After" }],
+          rows: change.rows
+        }) }}
+      {% endif %}
+    {% endfor %}
+  {% endset %}
+  {{ govukDetails({ summaryText: "Change history", html: history }) }}
+{% endif %}

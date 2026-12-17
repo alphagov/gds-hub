@@ -40,10 +40,10 @@ export interface AppDependencies {
   /** Where old addresses now go. server.ts builds it from the repositories; tests pass a fake. */
   redirects: RedirectService;
   /**
-   * When a record last changed, for "Last edited by" on the read pages.
-   * server.ts passes the audit service; leave it out and the pages don't say.
+   * Each record's changes, for "Last edited by" and the change history on the
+   * read pages. server.ts passes the audit service; leave it out and the pages don't say.
    */
-  lastEdited?: Pick<AuditService, "lastUpdatedBySlug">;
+  history?: Pick<AuditService, "historyBySlug">;
   /**
    * Editing in the browser. Leave it out to switch editing off, so every
    * /edit address is page not found. server.ts passes it only when EDIT_MODE
@@ -68,7 +68,7 @@ export function createApp({
   content,
   search,
   redirects,
-  lastEdited,
+  history,
   editing,
 }: AppDependencies): Express {
   const app = express();
@@ -96,8 +96,8 @@ export function createApp({
 
   app.use(assetsRouter());
   app.use(healthRouter(config.version));
-  app.use(catalogueRouter(renderer, catalogue, content, lastEdited));
-  app.use(contentRouter(renderer, catalogue, content, lastEdited));
+  app.use(catalogueRouter(renderer, catalogue, content, history));
+  app.use(contentRouter(renderer, catalogue, content, history));
   app.use(searchRouter(renderer, search));
   if (editing !== undefined) {
     app.use(

@@ -59,7 +59,29 @@ test("an editor changes a record and the change shows on the page", async ({ pag
 
   await expect(page.getByText(/saved|updated/i).first()).toBeVisible();
   await page.goto(`/vendors/${slug}`);
-  await expect(page.getByText("Added by an editing test.")).toBeVisible();
+  // The text is also in the collapsed change history, so look for the page's own paragraph.
+  await expect(
+    page.getByRole("paragraph").filter({ hasText: "Added by an editing test." }),
+  ).toBeVisible();
+});
+
+test("a record's change history shows the old and new value of what changed", async ({ page }) => {
+  const { slug, name } = unique("vendor");
+  await addVendor(page, name, slug);
+  await expect(page.getByText(/created/i).first()).toBeVisible();
+  await page.getByLabel("Description").fill("Added by a history test.");
+  await page.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByText(/saved|updated/i).first()).toBeVisible();
+
+  await page.goto(`/vendors/${slug}`);
+  await page.getByText("Change history").click();
+
+  const history = page.locator(".govuk-details", { hasText: "Change history" });
+  await expect(history.getByRole("heading", { name: /^Updated on / })).toBeVisible();
+  await expect(history.getByRole("heading", { name: /^Created on / })).toBeVisible();
+  await expect(
+    history.getByRole("row", { name: "Description Not set Added by a history test." }),
+  ).toBeVisible();
 });
 
 test("saving without changing anything says there are no changes", async ({ page }) => {
@@ -182,7 +204,10 @@ test("a second editor with an out-of-date form is told, and nothing is overwritt
   await expect(otherPage.getByText(/changed (by someone else|since)/i).first()).toBeVisible();
   await expect(otherPage.getByLabel("Description")).toHaveValue("The second editor's words.");
   await page.goto(`/vendors/${slug}`);
-  await expect(page.getByText("The first editor's words.")).toBeVisible();
+  // The text is also in the collapsed change history, so look for the page's own paragraph.
+  await expect(
+    page.getByRole("paragraph").filter({ hasText: "The first editor's words." }),
+  ).toBeVisible();
   await other.close();
 });
 
@@ -205,6 +230,19 @@ test.describe("accessibility of the editing pages", () => {
     expect((await new AxeBuilder({ page }).withTags(TAGS).analyze()).violations).toEqual([]);
 
     await page.getByRole("link", { name: /delete/i }).click();
+    expect((await new AxeBuilder({ page }).withTags(TAGS).analyze()).violations).toEqual([]);
+  });
+
+  test("an open change history has no violations", async ({ page }) => {
+    const { slug, name } = unique("vendor");
+    await addVendor(page, name, slug);
+    await page.getByLabel("Description").fill("Checked for accessibility.");
+    await page.getByRole("button", { name: "Save" }).click();
+    await expect(page.getByText(/saved|updated/i).first()).toBeVisible();
+
+    await page.goto(`/vendors/${slug}`);
+    await page.getByText("Change history").click();
+    await expect(page.getByRole("columnheader", { name: "Before" })).toBeVisible();
     expect((await new AxeBuilder({ page }).withTags(TAGS).analyze()).violations).toEqual([]);
   });
 });
