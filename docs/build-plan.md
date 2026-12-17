@@ -56,26 +56,29 @@ These are for planning only. Never put them in test names, test descriptions or 
 
 ## Phase overview
 
-| Phase | Name                                    | Requirements            | Depends on                    |
-| ----- | --------------------------------------- | ----------------------- | ----------------------------- |
-| P0    | Foundations and tooling                 | PP6                     | none                          |
-| P1    | GOV.UK shell and server-side rendering  | R13, R16, PP1, PP4      | P0                            |
-| P2    | Schema, schema migrations and seed      | R08, R14                | P0                            |
-| P3    | Repositories and audit service          | R02, R03, C03           | P2                            |
-| P4    | Read journeys                           | R01, PP1                | P1, P3                        |
-| P5    | Hub data migration                      | All existing content    | P2, P3, P4                    |
-| P6    | Content pages                           | R04, R05, R09, PP4      | P4, P5                        |
-| P8    | Web editing                             | R06, R07, R15, C03      | P6                            |
-| P9    | Preview                                 | R10                     | P8                            |
-| P9b   | Read-only long-form pages               | R12 (prepares search)   | P9                            |
-| P10   | Search                                  | R12, PP2                | P6                            |
-| P11   | Freshness and change history            | R02, R03, PP3           | P8                            |
-| P12   | Caching and invalidation                | Viewer and editor flows | P8                            |
-| P13   | Infrastructure as code                  | R14                     | P0 (can run alongside P1–P12) |
-| P14   | CI/CD pipeline                          | PP6                     | P13                           |
-| P15   | Monitoring and alerting                 | R11, PP5                | P13, P14                      |
-| P7a/b | Roles and editor access                 | C01, C02                | P8                            |
-| P7    | Identity provider (**future, not MVP**) | C01, C02                | MVP live                      |
+| Phase | Name                                    | Requirements            | Depends on                              |
+| ----- | --------------------------------------- | ----------------------- | --------------------------------------- |
+| P0    | Foundations and tooling                 | PP6                     | none                                    |
+| P1    | GOV.UK shell and server-side rendering  | R13, R16, PP1, PP4      | P0                                      |
+| P2    | Schema, schema migrations and seed      | R08, R14                | P0                                      |
+| P3    | Repositories and audit service          | R02, R03, C03           | P2                                      |
+| P4    | Read journeys                           | R01, PP1                | P1, P3                                  |
+| P5    | Hub data migration                      | All existing content    | P2, P3, P4                              |
+| P6    | Content pages                           | R04, R05, R09, PP4      | P4, P5                                  |
+| P8    | Web editing                             | R06, R07, R15, C03      | P6                                      |
+| P9    | Preview                                 | R10                     | P8                                      |
+| P9b   | Read-only long-form pages               | R12 (prepares search)   | P9                                      |
+| P10   | Search                                  | R12, PP2                | P6                                      |
+| P11   | Freshness and change history            | R02, R03, PP3           | P8                                      |
+| P12   | Caching and invalidation                | Viewer and editor flows | P8                                      |
+| P13   | Infrastructure as code                  | R14                     | P0 (can run alongside P1–P12)           |
+| P14   | CI/CD pipeline                          | PP6                     | P13                                     |
+| P15   | Monitoring and alerting                 | R11, PP5                | P13, P14                                |
+| P16a  | Content repository and uploads          | R04, R05, R07, R09      | none (manifest format agreed with P16c) |
+| P16b  | Content sync infrastructure             | R14                     | P13, P14                                |
+| P16c  | Content sync in the Hub                 | R02, R07, R12           | P9b, P10, P16a (manifest format)        |
+| P7a/b | Roles and editor access                 | C01, C02                | P8                                      |
+| P7    | Identity provider (**future, not MVP**) | C01, C02                | MVP live                                |
 
 The phase numbers are unchanged, so Phase 8 still follows Phase 6.
 
@@ -218,7 +221,7 @@ The phase numbers are unchanged, so Phase 8 still follows Phase 6.
 
 ## Phase 9b: Read-only long-form pages
 
-**Goal:** cleanup before search. Long-form pages (the `pages` table) are no longer edited or previewed in the Hub, because their markdown will live in a separate content repository and be synced into the database in a later phase. Phases 8 and 9 still cover tools, instances, vendors and services.
+**Goal:** cleanup before search. Long-form pages (the `pages` table) are no longer edited or previewed in the Hub, because their markdown will live in a separate content repository and be synced into the database in Phase 16. Phases 8 and 9 still cover tools, instances, vendors and services.
 **Out of scope:** the sync itself, and any schema change (the `pages.status` column stops being read by the app, and is dropped later).
 
 ### Done when
@@ -254,7 +257,7 @@ The phase numbers are unchanged, so Phase 8 still follows Phase 6.
 - **Repository and service:** a search repository (the only code that reads `search_index`) ranks with `websearch_to_tsquery` and `ts_rank_cd` over the A/B/C weights, and pages the results. `ts_headline` runs only on the page of results being shown. The service maps each entity type to its URL, and a test fails if a searchable type has no mapping. Contracts and suppliers stay out of the index.
 - **Migration:** recreate `search_index` without `WHERE status = 'published'` (step one of dropping `pages.status`, see `docs/backlog.md`).
 - **Tests:** unit (query rules, URL mapping, route, escaping), integration (title above body, page bodies found, excluded tables), e2e with JavaScript on (a short query shows the error and sends no request) and off (the same error comes from the server), axe on the form, results, no-results and too-short states, and a seeded benchmark of 3,000 pages, no query matching more than a quarter of them, asserting p95 under 200 ms, with the measured figure recorded in the handover. The developer also checks p95 against migrated data on the host.
-- **Deferred:** stripping markdown syntax from indexed text (with the content sync), and typo tolerance.
+- **Deferred:** stripping markdown syntax from indexed text (with the content sync, Phase 16c), and typo tolerance.
 
 ---
 
@@ -349,6 +352,98 @@ The phase numbers are unchanged, so Phase 8 still follows Phase 6.
 - The runbook exists.
 
 **Handover:** alarm names, SNS topic, maintenance procedure.
+
+---
+
+## Phase 16, parts a, b and c: content sync
+
+**Goal:** long-form pages (policies, guidance, service guides, general pages and What's new) and the images they use are written and reviewed in a private content repository, `gds-hub-content`, and reach the Hub's database in both environments, audited like any other change.
+**Out of scope:** editing pages in the Hub again, preview environments for each pull request, showing the GitHub person who merged a change, and dropping `pages.status`. The sync writes `published` until that two-step removal is done.
+
+### Design (agreed)
+
+- **The content repository only uploads.** Its workflows sign in to AWS with OIDC. They put new objects, stored by their SHA-256, and then a manifest of every file at that commit, into a private upload bucket in the target account. The upload role can't read, list, delete or overwrite anything, and can't reach the Hub.
+- **Development:** syncs on every pull request, and by hand from any branch, into the development account. A weekly scheduled run resets development's synced pages to `main`.
+- **Production:** syncs on every merge to `main`, with no approval step, into the production account. The production role trusts only the production environment on `main`.
+- **The trigger:** writing the manifest fires an S3 event. A Lambda **outside the VPC** checks it against the manifest schema, signs a short-lived token with a KMS key, and POSTs it to `POST /internal/content-sync` on the Express URL, with a sync header of its own. The regional WAF accepts that header only on that endpoint and refuses every other `/internal/*` request. CloudFront blocks `/internal/*`, and its own origin value never opens it.
+  - The Lambda runs outside the VPC because the VPC has no NAT gateway and the app has no internal address. Running it inside would cost about $70 a month or more for no security gain.
+- **The Hub does the work:**
+  - It verifies the token (fixed algorithm and key, signature, `iss`, `aud`, `exp` and single-use `jti`) and returns 202, with `Cache-Control: no-store`.
+  - It decides which modes each environment accepts (production: `apply` only, always with the removal limit). It refuses a run that isn't newer than the last one applied, and caps files and bytes for each run.
+  - In the background, it reads only the changed files from S3, checks every page and image, and writes through `repos.pages` and redirects in one transaction, as `system:content_sync`.
+  - Each run is recorded in `content_sync_runs`. An unchanged page writes nothing.
+- **Images:**
+  - PNG, JPEG, WebP or GIF, checked by their bytes, with alt text and size limits. SVG is refused.
+  - The Hub copies accepted images to a private assets bucket, served by CloudFront at `/content-assets/*` with its own response headers policy (nosniff, a CSP with `sandbox`), and rewrites the markdown's links. It also removes image metadata, or refuses images with location data.
+- **Production only moves forward:** its workflow uploads only from the tip of `main`. Rolling back means reverting and merging.
+- **Detection:** refused tokens, replayed tokens, refused manifests and failed runs are logged and alerted on, never logging tokens, header values or content. Only the Lambda's role can sign with the KMS key.
+- **ADR:** the design is recorded in `docs/gds-hub-adr.md` before any part starts.
+- **Sections:** the Hub owns the list of sections. The content repository keeps a copy (`schema/sections.json`), and both sides refuse anything they don't know.
+
+### Part a: the content repository
+
+- **Where:** the new private `gds-hub-content` repository.
+- **What:**
+  - the folder layout;
+  - the check (front matter, folders, slugs, redirects, HTML, images and alt text);
+  - the manifest and its schema;
+  - the upload, with a dry run;
+  - three workflows (`check.yml`, `sync-development.yml` and `sync-production.yml`), CODEOWNERS and a README with the runbook.
+- **Done when:**
+  - The check passes on invented samples and fails on hand-written bad fixtures.
+  - A dry run gives the same manifest for the same commit every time.
+  - There are no identifiers or real content in the repository.
+  - The workflows meet the GitHub hardening rules: actions pinned to full SHAs, `permissions: {}` by default, untrusted values only through `env:`, and fork pull requests get no OIDC token.
+
+### Part b: infrastructure
+
+- **`gds-hub-infra`:**
+  - the GitHub OIDC provider, if not already there;
+  - the two upload roles and their trust;
+  - the Lambda's execution role;
+  - the app task role's new permissions: read the upload bucket, write the assets bucket, invalidate CloudFront.
+- **This repository, in a `content-sync` module and `modules/cdn`:**
+  - the upload and assets buckets;
+  - the S3 event, the Lambda function, its dead-letter queue and alarms;
+  - the KMS signing key;
+  - the sync header's own value, in a secret only the Lambda can read, and the regional WAF rules for it (`modules/edge`);
+  - the `/content-assets/*` response headers policy;
+  - a KMS key policy that lets only the Lambda's role sign;
+  - the `/content-assets/*` behaviour;
+  - the rule blocking `/internal/*`.
+  - Every output is `sensitive = true`.
+- **Prerequisite:** production's service Terraform, which this repository doesn't have yet.
+- **Done when:**
+  - `terraform validate` passes, and a platform engineer has reviewed the role and bucket policies.
+  - The upload role can put a new object but can't read, list, delete or overwrite one, or be assumed from another branch or environment.
+  - `/internal/*` is refused through CloudFront. On the Express URL, the sync header works only on `POST /internal/content-sync`, and CloudFront's origin value doesn't open `/internal/*`.
+  - `/content-assets/*` responses carry the response headers policy.
+  - An image in the assets bucket is served at `/content-assets/*` and nowhere else.
+
+### Part c: the Hub app
+
+- **What:**
+  - the shared core (validator, planner, apply and the `content_sync` system actor);
+  - the endpoint, its token check and background job;
+  - the `content_sync_runs` and `jti` tables, as an additive migration;
+  - image checks, copying and link rewriting, with `src/lib/markdown.ts` allowing only `/content-assets/` images;
+  - CloudFront invalidation;
+  - the Lambda's code (`src/lambda/content-sync/`).
+- **Done when:**
+  - Unit tests cover the validator, planner, token check and link rewriting.
+  - Integration tests show:
+    - one audit row for each real change, and none for an unchanged file;
+    - moves write redirects;
+    - a reset leaves other data alone;
+    - a failure writes nothing;
+    - a replayed `jti` is refused;
+    - an older run is refused, and production refuses `reset`;
+    - a manifest that breaks its schema writes nothing.
+  - A synthetic manifest applied twice changes nothing the second time.
+  - Lint, typecheck, test and test:e2e are green.
+
+**Before the session:** for part a, create the private repository. For part c, add `@aws-sdk/client-kms` and agree part a's manifest schema. For part b, `gds-hub-infra` changes go through its own reviewed workflows, so this repository's session writes them up as a specification for that repository.
+**Handover:** the manifest schema, the token claims and key, workflow names and the environment secrets each needs, the runbook for a failed sync, and the first-sync steps. The first sync needs today's pages exported into the content repository first, by the developer.
 
 ---
 
