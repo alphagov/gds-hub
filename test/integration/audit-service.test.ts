@@ -304,16 +304,16 @@ describe("last updated", () => {
     expect(await audit.lastUpdated("vendor", MISSING_ID)).toBeUndefined();
   });
 
-  it("is the same found by slug as by id", async () => {
+  it("finds the same history by slug as by id", async () => {
     const vendor = await newVendor();
     await repos.vendors.update(vendor.id, { description: "Changed" }, otherEditor);
 
-    expect(await audit.lastUpdatedBySlug("vendor", vendor.slug)).toEqual(
-      await audit.lastUpdated("vendor", vendor.id),
-    );
+    const bySlug = await audit.historyBySlug("vendor", vendor.slug, { limit: 5 });
+    expect(bySlug).toEqual(await audit.historyFor("vendor", vendor.id, { limit: 5 }));
+    expect(bySlug.map((entry) => entry.action)).toEqual(["update", "create"]);
   });
 
-  it("is undefined by slug for a record that doesn't exist", async () => {
-    expect(await audit.lastUpdatedBySlug("vendor", "no-such-vendor")).toBeUndefined();
+  it("finds no history by slug for a record that doesn't exist", async () => {
+    expect(await audit.historyBySlug("vendor", "no-such-vendor")).toEqual([]);
   });
 });

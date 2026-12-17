@@ -10,16 +10,24 @@ const DATE = new Intl.DateTimeFormat("en-GB", {
   timeZone: "Europe/London",
 });
 
+/** "9 December 2026", in London. */
+export function formatDate(at: Date): string {
+  return DATE.format(at);
+}
+
 /**
- * "Last edited by Jane Smith on 9 December 2026", or only the date when the
- * change has no name (the name is then the email, which isn't shown on read
- * pages) or was made by the system, such as the data migration.
+ * The editor's name to show on read pages, or null when the change has no
+ * name (the name is then the email, which isn't shown) or was made by the
+ * system, such as the data migration.
  */
+export function editorName(by: string, subject: string): string | null {
+  return by !== subject && !subject.startsWith(SYSTEM_PREFIX) ? by : null;
+}
+
+/** "Last edited by Jane Smith on 9 December 2026", or only the date when there's no name to show. */
 export function presentLastEdited(last: LastUpdated | undefined): LastEditedViewModel | null {
   if (last === undefined) return null;
-  const date = DATE.format(last.at);
-  const named = last.by !== last.subject && !last.subject.startsWith(SYSTEM_PREFIX);
-  return {
-    text: named ? `Last edited by ${last.by} on ${date}` : `Last edited on ${date}`,
-  };
+  const date = formatDate(last.at);
+  const name = editorName(last.by, last.subject);
+  return { text: name === null ? `Last edited on ${date}` : `Last edited by ${name} on ${date}` };
 }

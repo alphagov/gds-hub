@@ -14,10 +14,10 @@ import type { SluggedEntityType } from "../repositories/index.js";
 import type { PageViewModel } from "../view-models.js";
 import {
   identifierFrom,
-  lastEditedOf,
+  recordHistoryOf,
   page,
-  withLastEdited,
-  type LastEditedLookup,
+  withRecordHistory,
+  type RecordHistoryLookup,
 } from "./route-helpers.js";
 
 /** The catalogue's read pages: capabilities, tools, instances, services, units and vendors. */
@@ -25,32 +25,30 @@ export function catalogueRouter(
   renderer: Renderer,
   catalogue: CatalogueService,
   content: ContentService,
-  lastEdited?: LastEditedLookup,
+  history?: RecordHistoryLookup,
 ): Router {
   const router = Router();
 
   /**
    * Loads a detail page's record and the contents. Undefined if there's no
-   * such record. With `lastEditedType`, the page also says when the record
-   * was last edited, looked up at the same time as the record.
+   * such record. With `historyType`, the page also says when the record
+   * was last edited and lists its changes, looked up at the same time as the record.
    */
   function detail<D, V extends PageViewModel>(
     param: "slug" | "key",
     find: (identifier: string) => Promise<D | undefined>,
     present: (found: D) => V,
-    lastEditedType?: SluggedEntityType,
+    historyType?: SluggedEntityType,
   ): (req: Request) => Promise<V | undefined> {
     return async (req) => {
       const identifier = identifierFrom(req, param);
       if (identifier === undefined) return undefined;
-      const [found, edited] = await Promise.all([
+      const [found, recordHistory] = await Promise.all([
         find(identifier),
-        lastEditedType === undefined
-          ? undefined
-          : lastEditedOf(lastEdited, lastEditedType, identifier),
+        historyType === undefined ? undefined : recordHistoryOf(history, historyType, identifier),
       ]);
       if (found === undefined) return undefined;
-      return withLastEdited(present(found), edited);
+      return withRecordHistory(present(found), recordHistory);
     };
   }
 
@@ -119,13 +117,13 @@ export function catalogueRouter(
     page(renderer, "pages/product-team-service.njk", async (req) => {
       const slug = identifierFrom(req, "slug");
       if (slug === undefined) return undefined;
-      const [found, edited] = await Promise.all([
+      const [found, recordHistory] = await Promise.all([
         catalogue.productTeamService(slug),
-        lastEditedOf(lastEdited, "product_team_service", slug),
+        recordHistoryOf(history, "product_team_service", slug),
       ]);
       if (found === undefined) return undefined;
       const guides = await content.serviceGuides(found.productTeamService.id);
-      return withLastEdited(presentProductTeamService(found, guides), edited);
+      return withRecordHistory(presentProductTeamService(found, guides), recordHistory);
     }),
   );
 
