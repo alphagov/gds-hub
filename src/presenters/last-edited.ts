@@ -21,7 +21,7 @@ export function formatDate(at: Date): string {
  * system, such as the data migration.
  */
 export function editorName(by: string, subject: string): string | null {
-  return by !== subject && !subject.startsWith(SYSTEM_PREFIX) ? by : null;
+  return by !== subject && !by.includes("@") && !subject.startsWith(SYSTEM_PREFIX) ? by : null;
 }
 
 /** "Last edited by Jane Smith on 9 December 2026", or only the date when there's no name to show. */
