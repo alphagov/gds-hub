@@ -7,10 +7,10 @@ import { CONTENT_ROUTES, SECTIONS } from "../site-map.js";
 import type { ContentListingViewModel, ContentPageViewModel } from "../view-models.js";
 import {
   identifierFrom,
-  lastEditedOf,
+  recordHistoryOf,
   page,
-  withLastEdited,
-  type LastEditedLookup,
+  withRecordHistory,
+  type RecordHistoryLookup,
 } from "./route-helpers.js";
 
 /** The policies and guidance read pages: a listing and a page for each. */
@@ -18,7 +18,7 @@ export function contentRouter(
   renderer: Renderer,
   catalogue: CatalogueService,
   content: ContentService,
-  lastEdited?: LastEditedLookup,
+  history?: RecordHistoryLookup,
 ): Router {
   const router = Router();
 
@@ -38,13 +38,13 @@ export function contentRouter(
     return async (req) => {
       const slug = identifierFrom(req, "slug");
       if (slug === undefined) return undefined;
-      const [found, groups, edited] = await Promise.all([
+      const [found, groups, recordHistory] = await Promise.all([
         content.page(section, slug),
         catalogue.capabilityGroups(),
-        lastEditedOf(lastEdited, "page", slug),
+        recordHistoryOf(history, "page", slug),
       ]);
       if (found === undefined) return undefined;
-      return withLastEdited(presentContentPage(section, found, groups), edited);
+      return withRecordHistory(presentContentPage(section, found, groups), recordHistory);
     };
   }
 

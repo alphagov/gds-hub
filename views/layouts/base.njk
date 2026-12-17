@@ -140,6 +140,7 @@
     <div class="{{ 'govuk-grid-column-three-quarters-from-desktop' if hasContents else 'govuk-grid-column-full' }}">
       {% block pageContent %}{% endblock %}
       {% include "partials/last-edited.njk" %}
+      {% include "partials/change-history.njk" %}
     </div>
   </div>
 {% endblock %}

@@ -47,11 +47,15 @@ export interface AuditService {
    * Updates that changed nothing aren't recorded, so they don't count.
    */
   lastUpdated(entityType: EntityType, entityId: number): Promise<LastUpdated | undefined>;
-  /** As lastUpdated, for the record with this slug, so it needn't wait for the record's id. */
-  lastUpdatedBySlug(entityType: SluggedEntityType, slug: string): Promise<LastUpdated | undefined>;
+  /** As historyFor, for the record with this slug, so it needn't wait for the record's id. */
+  historyBySlug(
+    entityType: SluggedEntityType,
+    slug: string,
+    options?: HistoryOptions,
+  ): Promise<AuditEntry[]>;
 }
 
-function lastUpdatedFrom(latest: AuditEntry | undefined): LastUpdated | undefined {
+export function lastUpdatedFrom(latest: AuditEntry | undefined): LastUpdated | undefined {
   if (latest === undefined) return undefined;
   return {
     at: latest.createdAt,
@@ -94,8 +98,9 @@ export function createAuditService(
       return lastUpdatedFrom(latest);
     },
 
-    async lastUpdatedBySlug(entityType, slug) {
-      return lastUpdatedFrom(await auditLog.latestBySlug(entityType, slug));
+    async historyBySlug(entityType, slug, options = {}) {
+      const limit = checkedLimit(options.limit, DEFAULT_HISTORY_LIMIT, MAX_HISTORY_LIMIT);
+      return await auditLog.historyBySlug(entityType, slug, limit);
     },
   };
 }

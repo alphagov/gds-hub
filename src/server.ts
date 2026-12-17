@@ -98,7 +98,7 @@ const server = createApp({
   content,
   search,
   redirects,
-  lastEdited: audit,
+  history: audit,
   ...(editing === undefined ? {} : { editing }),
 }).listen(config.port, (err?: Error) => {
   if (err) {
