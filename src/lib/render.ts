@@ -4,8 +4,15 @@ import { TEST_MODE_WARNING } from "../editing/test-mode.js";
 import { GOVUK_FRONTEND_DIST, VIEWS_DIR } from "../paths.js";
 import { TOO_SHORT_MESSAGE } from "../presenters/search.js";
 import { MIN_QUERY_LENGTH } from "../services/search/search-service.js";
-import { ASSET_PATHS, documentTitle, HOME_PATH, SECTIONS, SERVICE_NAME } from "../site-map.js";
-import type { ViewName, Views } from "../view-models.js";
+import {
+  ASSET_PATHS,
+  documentTitle,
+  HOME_PATH,
+  SECTIONS,
+  SERVICE_NAME,
+  type SectionKey,
+} from "../site-map.js";
+import type { ContentsViewModel, ViewName, Views } from "../view-models.js";
 import { serviceNavigation, type NavigationItem } from "./navigation.js";
 
 /** Per-request data the layouts need, built in TypeScript rather than in templates. */
@@ -33,6 +40,14 @@ export interface Renderer {
 }
 
 export interface RendererOptions {
+  /**
+   * Builds the left-hand contents for a page that belongs to a section but
+   * has none of its own. Leave it out and those pages have no contents.
+   */
+  readonly contents?: (
+    section: SectionKey,
+    requestPath: string,
+  ) => Promise<ContentsViewModel | undefined>;
   /** Re-read templates on every render. For local development. */
   readonly noCache?: boolean;
   /** Folders searched before the app's own views. For test-only templates. */
@@ -87,11 +102,19 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
     page: Views[T],
     status = 200,
   ): Promise<void> {
-    const html = await renderToString(template, page, {
-      cspNonce: res.locals.cspNonce,
-      navigation: serviceNavigation(res.req.path, page.section),
-      ...(res.locals.editor?.verified === false ? { editNotice: TEST_MODE_WARNING } : {}),
-    });
+    const contents =
+      page.contents === undefined && page.section !== undefined && options.contents !== undefined
+        ? await options.contents(page.section, res.req.path)
+        : undefined;
+    const html = await renderToString(
+      template,
+      contents === undefined ? page : { ...page, contents },
+      {
+        cspNonce: res.locals.cspNonce,
+        navigation: serviceNavigation(res.req.path, page.section),
+        ...(res.locals.editor?.verified === false ? { editNotice: TEST_MODE_WARNING } : {}),
+      },
+    );
     res.status(status).type("html").send(html);
   }
 

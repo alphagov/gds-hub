@@ -1,13 +1,18 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 
 // These tests read the synthetic seed (src/db/seed/seed-data.ts). Run
 // `npm run db:reset` before running them locally.
+
+/** The page's own content, beside the contents, which lists the same pages. */
+function pageContent(page: Page): Locator {
+  return page.getByRole("main").locator(".app-layout__main");
+}
 
 test("a reader opens the policy index, opens a policy and reads it", async ({ page }) => {
   await page.goto("/policies");
   await expect(page.getByRole("heading", { level: 1, name: "Policies" })).toBeVisible();
 
-  await page.getByRole("link", { name: "Software approval policy" }).click();
+  await pageContent(page).getByRole("link", { name: "Software approval policy" }).click();
 
   await expect(page).toHaveURL(/\/policies\/software-approval$/);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Software approval policy");
@@ -47,8 +52,10 @@ test("the guidance index lists guidance and service guides, and a guide can be r
 }) => {
   await page.goto("/guidance");
 
-  await expect(page.getByRole("link", { name: "Choosing a collaboration tool" })).toBeVisible();
-  await page.getByRole("link", { name: "Setting up a build pipeline" }).click();
+  await expect(
+    pageContent(page).getByRole("link", { name: "Choosing a collaboration tool" }),
+  ).toBeVisible();
+  await pageContent(page).getByRole("link", { name: "Setting up a build pipeline" }).click();
 
   await expect(page).toHaveURL(/\/guidance\/setting-up-a-build-pipeline$/);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Setting up a build pipeline");

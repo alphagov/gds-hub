@@ -2,7 +2,6 @@ import type { EditEntityKey, EditValues } from "../../editing/entities.js";
 import type { RepositorySubject } from "../../repositories/errors.js";
 import { RepositoryError } from "../../repositories/errors.js";
 import type {
-  CapabilityRecord,
   InstanceDetail,
   InstanceRecord,
   PageRecord,
@@ -14,7 +13,6 @@ import type {
   VendorRecord,
 } from "../../repositories/index.js";
 import type { CatalogueService } from "../catalogue/catalogue-service.js";
-import type { CapabilityGroup } from "../catalogue/ordering.js";
 import type { ContentService } from "../content/content-service.js";
 import type { EditService } from "./edit-service.js";
 
@@ -22,23 +20,18 @@ import type { EditService } from "./edit-service.js";
 // saved one, with everything else on the page as it is saved. Nothing here
 // writes: it only reads, through the same services as the read pages.
 
-/** The capability groups every page's contents is built from. */
-type NavigationGroups = readonly CapabilityGroup<CapabilityRecord>[];
-
 /** The page a preview shows, as the same details the read page is built from. */
 export type PreviewData =
-  | { readonly kind: "vendors"; readonly detail: VendorDetail; readonly groups: NavigationGroups }
-  | { readonly kind: "tools"; readonly detail: ToolDetail; readonly groups: NavigationGroups }
+  | { readonly kind: "vendors"; readonly detail: VendorDetail }
+  | { readonly kind: "tools"; readonly detail: ToolDetail }
   | {
       readonly kind: "instances";
       readonly detail: InstanceDetail;
-      readonly groups: NavigationGroups;
     }
   | {
       readonly kind: "services";
       readonly detail: ProductTeamServiceDetail;
       readonly guides: readonly PageRecord[];
-      readonly groups: NavigationGroups;
     };
 
 export interface PreviewService {
@@ -194,17 +187,14 @@ export function createPreviewService(
 
   return {
     build: async (key, id, values) => {
-      const [{ slug, exists }, groups] = await Promise.all([
-        slugOf(key, id, values),
-        catalogue.capabilityGroups(),
-      ]);
+      const { slug, exists } = await slugOf(key, id, values);
       const typedValues: EditValues = { ...values, slug };
 
       switch (key) {
         case "vendors": {
           const saved = exists ? await catalogue.vendor(slug) : undefined;
           const vendor = withValues(saved?.vendor ?? blankVendor(), typedValues);
-          return { kind: key, groups, detail: { vendor, tools: saved?.tools ?? [] } };
+          return { kind: key, detail: { vendor, tools: saved?.tools ?? [] } };
         }
 
         case "tools": {
@@ -216,7 +206,6 @@ export function createPreviewService(
               : await vendorChosen(tool.vendorId);
           return {
             kind: key,
-            groups,
             detail: {
               tool,
               vendor,
@@ -245,7 +234,6 @@ export function createPreviewService(
           }
           return {
             kind: key,
-            groups,
             detail: {
               instance,
               tool,
@@ -268,7 +256,6 @@ export function createPreviewService(
             saved === undefined ? [] : await content.serviceGuides(saved.productTeamService.id);
           return {
             kind: key,
-            groups,
             guides,
             detail: {
               productTeamService,

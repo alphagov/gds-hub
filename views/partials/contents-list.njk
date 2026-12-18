@@ -1,16 +1,40 @@
-{# The list inside the left-hand contents. See partials/contents-navigation.njk. #}
-<ul class="govuk-list govuk-!-font-size-16 app-contents__list">
-  {% for group in page.contents.groups %}
-    <li class="app-contents__group">
-      <span class="govuk-!-font-weight-bold">{{ group.name }}</span>
-      <ul class="govuk-list govuk-!-font-size-16 app-contents__items">
-        {% for item in group.items %}
-          <li>
-            <a class="govuk-link govuk-link--no-visited-state" href="{{ item.href }}"
-              {%- if item.current %} aria-current="page"{% endif %}>{{ item.text }}</a>
-          </li>
-        {% endfor %}
-      </ul>
+{#
+  The list inside the left-hand contents. See partials/contents-navigation.njk.
+
+  Each section is a details element that opens and closes without JavaScript,
+  open for the section the page belongs to. With compact set, as on small
+  screens, only that section is listed and the others are links.
+#}
+<ul class="govuk-list app-contents__list">
+  {% for section in page.contents.sections %}
+    <li class="app-contents__section">
+      {% if compact and not section.open %}
+        <a class="govuk-link govuk-link--no-visited-state app-contents__section-link" href="{{ section.href }}"
+          {%- if section.current %} aria-current="page"{% endif %}>{{ section.name }}</a>
+      {% else %}
+        <details class="app-contents__details"{% if section.open %} open{% endif %}>
+          <summary class="app-contents__summary{{ ' app-contents__summary--current' if section.current }}">
+            <span class="app-contents__summary-text">{{ section.name }}</span>
+          </summary>
+          <div class="app-contents__panel">
+            <a class="govuk-link govuk-link--no-visited-state govuk-!-font-size-16" href="{{ section.href }}"
+              {%- if section.current %} aria-current="page"{% endif %}>All {{ section.name | lower }}</a>
+            {% for group in section.groups %}
+              {% if group.name %}
+                <p class="govuk-!-font-size-16 govuk-!-font-weight-bold app-contents__group-name">{{ group.name }}</p>
+              {% endif %}
+              <ul class="govuk-list govuk-!-font-size-16 app-contents__items">
+                {% for item in group.items %}
+                  <li>
+                    <a class="govuk-link govuk-link--no-visited-state" href="{{ item.href }}"
+                      {%- if item.current %} aria-current="page"{% endif %}>{{ item.text }}</a>
+                  </li>
+                {% endfor %}
+              </ul>
+            {% endfor %}
+          </div>
+        </details>
+      {% endif %}
     </li>
   {% endfor %}
 </ul>

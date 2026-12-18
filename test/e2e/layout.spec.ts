@@ -28,7 +28,7 @@ test("the home page shows the service name and the beta banner", async ({ page }
   await expect(page.locator(".govuk-phase-banner")).toContainText("Beta");
 });
 
-test("the beta banner is below the breadcrumbs, or the search box when there are none, on every page", async ({
+test("the beta banner is directly under the service navigation, above the breadcrumbs and the search box", async ({
   page,
 }) => {
   for (const path of [
@@ -41,12 +41,45 @@ test("the beta banner is below the breadcrumbs, or the search box when there are
     const banner = page.locator(".govuk-phase-banner");
     await expect(banner, path).toHaveCount(1);
     const bannerTop = (await banner.boundingBox())?.y ?? 0;
-    const search = page.getByRole("search");
-    expect(bannerTop, path).toBeGreaterThan(((await search.boundingBox())?.y ?? 0) + 1);
-    for (const breadcrumbs of await page.locator(".govuk-breadcrumbs").all()) {
-      expect(bannerTop, path).toBeGreaterThan((await breadcrumbs.boundingBox())?.y ?? Infinity);
+    const navigation = await serviceNavigation(page).boundingBox();
+    expect(bannerTop, path).toBeGreaterThanOrEqual(
+      (navigation?.y ?? 0) + (navigation?.height ?? 0),
+    );
+    for (const below of [".govuk-breadcrumbs", "[role=search]"]) {
+      for (const element of await page.locator(below).all()) {
+        expect(bannerTop, path).toBeLessThan((await element.boundingBox())?.y ?? -1);
+      }
     }
   }
+});
+
+test("a page with contents has the search box at the top of the contents, not above the page", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto(tools.path);
+
+  const search = page.getByRole("search");
+  await expect(search).toHaveCount(1);
+  const contents = page.locator(".app-layout__contents");
+  await expect(contents.getByRole("search")).toBeVisible();
+  expect((await search.boundingBox())?.y).toBeLessThan(
+    (await page.getByRole("navigation", { name: "Contents" }).boundingBox())?.y ?? 0,
+  );
+});
+
+test("pages are full width, with the home page in the centred container", async ({ page }) => {
+  await page.setViewportSize({ width: 1600, height: 900 });
+
+  await page.goto(tools.path);
+  const header = await page.locator(".govuk-generic-header__container").boundingBox();
+  expect(header?.x).toBeLessThan(60);
+  expect(header?.width).toBeGreaterThan(1400);
+
+  await page.goto(HOME_PATH);
+  const homeHeader = await page.locator(".govuk-generic-header__container").boundingBox();
+  expect(homeHeader?.width).toBeLessThanOrEqual(960);
+  expect(homeHeader?.x).toBeGreaterThan(200);
 });
 
 test("the header shows the service name and takes you to the home page", async ({ page }) => {
@@ -153,4 +186,44 @@ test.describe("without JavaScript", () => {
       await expect(page.getByRole("button", { name: "Menu" })).toBeHidden();
     });
   });
+});
+
+test("the home page shows the search box in the hero and the capabilities as cards", async ({
+  page,
+}) => {
+  await page.goto(HOME_PATH);
+
+  const hero = page.locator(".app-hero");
+  await expect(hero.getByRole("heading", { level: 1 })).toHaveText(SERVICE_NAME);
+  await expect(page.getByRole("search")).toHaveCount(1);
+  await expect(hero.getByRole("search")).toBeVisible();
+  await expect(page.getByRole("navigation", { name: "Contents" })).toHaveCount(0);
+  await expect(
+    page.locator(".app-card").filter({ hasText: "Continuous integration" }),
+  ).toBeVisible();
+
+  await hero.getByRole("searchbox").fill("integration");
+  await hero.getByRole("button", { name: "Search" }).click();
+
+  await expect(page).toHaveURL(/\/search\?q=integration$/);
+});
+
+test("the home page doesn't scroll sideways on a small screen", async ({ page }) => {
+  await page.setViewportSize(SMALL_SCREEN);
+  await page.goto(HOME_PATH);
+
+  const { scrollWidth, clientWidth } = await page.evaluate(() => ({
+    scrollWidth: document.documentElement.scrollWidth,
+    clientWidth: document.documentElement.clientWidth,
+  }));
+  expect(scrollWidth).toBeLessThanOrEqual(clientWidth);
+});
+
+test("the contents stays in view while the page scrolls on a wide screen", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 400 });
+  await page.goto(tools.path);
+
+  const contents = page.locator(".app-layout__contents-inner");
+  await expect(contents).toHaveCSS("position", "sticky");
+  await expect(contents).toBeVisible();
 });

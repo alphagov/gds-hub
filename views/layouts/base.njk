@@ -3,9 +3,11 @@
   Context:
     page    the view model for the page (see src/view-models.ts)
     layout  per-request layout data built by src/lib/render.ts
+    hideContents  a page template can set this to true, at the top level, to leave out the contents column
+    centredLayout a page template can set this to true, at the top level, to keep the page in the centred 960px container
   Blocks you can override, as well as those in govuk/template.njk:
     breadcrumbs  replaces the breadcrumbs built from page.breadcrumbs
-    pageContent  the page's own content, beside the contents if page.contents has any groups.
+    pageContent  the page's own content, beside the contents if page.contents has any sections.
                  Don't override "main" or "content": govuk/template.njk's main block holds
                  the <main> element, and content holds the grid with the contents column.
 #}
@@ -20,6 +22,14 @@
 {% from "govuk/components/phase-banner/macro.njk" import govukPhaseBanner %}
 {% from "govuk/components/service-navigation/macro.njk" import govukServiceNavigation %}
 {% from "govuk/components/warning-text/macro.njk" import govukWarningText %}
+
+{#
+  centredLayout and hideContents are set by a page template at the top level.
+  Pages are full width, with the contents beside them, unless the page is
+  centred (the home page) or has no contents.
+#}
+{% set hasContents = page.contents and page.contents.sections | length and not hideContents %}
+{% set bodyClasses = "app-page--centred" if centredLayout else "app-page--wide" %}
 
 {% block pageTitle %}{{ layout.documentTitle }}{% endblock %}
 
@@ -48,31 +58,19 @@
 {% endblock %}
 
 {% block beforeContent %}
+  {{ govukPhaseBanner({
+    tag: { text: "Beta" },
+    text: "This is a new service."
+  }) }}
   {#
     A search box on every page, a plain GET to the search page so it works
-    without JavaScript. It sits above the breadcrumbs and phase banner.
+    without JavaScript. Pages with the left-hand contents have it at the top
+    of the contents instead.
   #}
   {% block siteSearch %}
-    {% set searchError = page.search.error if page.search else null %}
-    <form class="app-site-search" action="{{ layout.search.path }}" method="get" role="search" novalidate
-          data-app-search data-app-min-length="{{ layout.search.minLength }}"
-          data-app-error-message="{{ layout.search.tooShortMessage }}">
-      <div class="app-site-search__row">
-        {{ govukInput({
-          id: "site-search",
-          name: "q",
-          type: "search",
-          value: page.search.query if page.search else "",
-          autocomplete: "off",
-          spellcheck: false,
-          label: { text: "Search the GDS Hub", classes: "govuk-visually-hidden" },
-          errorMessage: { text: searchError } if searchError else undefined,
-          formGroup: { classes: "app-site-search__field govuk-!-margin-bottom-0" },
-          classes: "app-site-search__input"
-        }) }}
-        {{ govukButton({ text: "Search", classes: "govuk-!-margin-bottom-0" }) }}
-      </div>
-    </form>
+    {% if not hasContents %}
+      {% include "partials/site-search.njk" %}
+    {% endif %}
   {% endblock %}
   {# Pages that filter what the search box finds put their filters here, directly below it. #}
   {% block belowSiteSearch %}{% endblock %}
@@ -81,18 +79,25 @@
       {{ govukBreadcrumbs({ items: page.breadcrumbs }) }}
     {% endif %}
   {% endblock %}
-  {{ govukPhaseBanner({
-    tag: { text: "Beta" },
-    text: "This is a new service."
-  }) }}
 {% endblock %}
 
 {#
-  The left-hand contents takes a quarter of the width from the desktop
-  breakpoint up. Below it, the contents sits above the page content.
+  The left-hand contents is a column down the left from the desktop breakpoint
+  up, with the search box at its top. Below it, the contents sits above the
+  page content.
 #}
 {% block content %}
-  {% set hasContents = page.contents and page.contents.groups | length %}
+  <div class="app-layout{{ ' app-layout--contents' if hasContents }}">
+  {% if hasContents %}
+    <div class="app-layout__contents">
+      <div class="app-layout__contents-inner">
+        {% set searchVariant = "sidebar" %}
+        {% include "partials/site-search.njk" %}
+        {% include "partials/contents-navigation.njk" %}
+      </div>
+    </div>
+  {% endif %}
+  <div class="app-layout__main">
   {#
     The search box's problem: shown by the page script for a query that is too
     short, and from the start when the server found it. Hidden otherwise.
@@ -131,16 +136,9 @@
     {% endset %}
     {{ govukNotificationBanner({ titleText: "Preview", html: previewBanner }) }}
   {% endif %}
-  <div class="govuk-grid-row">
-    {% if hasContents %}
-      <div class="govuk-grid-column-one-quarter-from-desktop">
-        {% include "partials/contents-navigation.njk" %}
-      </div>
-    {% endif %}
-    <div class="{{ 'govuk-grid-column-three-quarters-from-desktop' if hasContents else 'govuk-grid-column-full' }}">
-      {% block pageContent %}{% endblock %}
-      {% include "partials/last-edited.njk" %}
-    </div>
+  {% block pageContent %}{% endblock %}
+  {% include "partials/last-edited.njk" %}
+  </div>
   </div>
 {% endblock %}
 

@@ -8,7 +8,6 @@ import type {
   ContentPageViewModel,
   LinkItem,
 } from "../view-models.js";
-import { contentsNavigation, type NavigationGroups } from "./contents.js";
 import {
   emailLink,
   formatDate,
@@ -38,7 +37,6 @@ function reviewedOn(page: PageRecord): string {
 export function presentContentListing(
   section: ContentSection,
   pages: readonly PageRecord[],
-  groups: NavigationGroups,
 ): ContentListingViewModel {
   const { name, description } = SECTIONS[section];
   return {
@@ -46,7 +44,6 @@ export function presentContentListing(
     description,
     section,
     breadcrumbs: [HOME_BREADCRUMB],
-    contents: contentsNavigation(groups),
     emptyText: EMPTY_TEXT[section],
     items: pages.map((page) => ({
       text: page.title,
@@ -65,7 +62,6 @@ function label(text: string | null, href: string | null): ContentLabel | null {
 export function presentContentPage(
   section: ContentSection,
   detail: PageDetail,
-  groups: NavigationGroups,
 ): ContentPageViewModel {
   const { page, productTeamService } = detail;
   const rendered = renderMarkdown(page.bodyMarkdown);
@@ -75,7 +71,6 @@ export function presentContentPage(
     title: page.title,
     section,
     breadcrumbs: [HOME_BREADCRUMB, sectionBreadcrumb(section)],
-    contents: contentsNavigation(groups),
     summary: nonBlank(page.summary),
     owner: label(
       nonBlank(page.ownerName),

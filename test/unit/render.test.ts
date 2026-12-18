@@ -164,12 +164,21 @@ describe("createRenderer", () => {
   describe("the contents", () => {
     const contents: ContentsViewModel = {
       label: "Contents",
-      groups: [
+      sections: [
+        { name: "Tools", href: "/tools", current: false, open: false, groups: [] },
         {
-          name: "Cartography <maps>",
-          items: [
-            { text: "Map making", href: "/capabilities/map-making", current: true },
-            { text: "Globe spinning", href: "/capabilities/globe-spinning", current: false },
+          name: "Capabilities",
+          href: "/capabilities",
+          current: false,
+          open: true,
+          groups: [
+            {
+              name: "Cartography <maps>",
+              items: [
+                { text: "Map making", href: "/capabilities/map-making", current: true },
+                { text: "Globe spinning", href: "/capabilities/globe-spinning", current: false },
+              ],
+            },
           ],
         },
       ],
@@ -190,10 +199,11 @@ describe("createRenderer", () => {
       );
     });
 
-    it("marks the current page and escapes the group names", async () => {
+    it("lists only the open section, marks the current page and escapes the group names", async () => {
       const html: string = await renderWithContents(contents);
 
       expect(html).toContain('href="/capabilities/map-making" aria-current="page"');
+      expect(html).toContain('href="/tools"');
       expect(html).not.toContain('href="/capabilities/globe-spinning" aria-current');
       expect(html).toContain("Cartography &lt;maps&gt;");
     });
@@ -207,19 +217,26 @@ describe("createRenderer", () => {
       expect(main).toContain(`<h1 class="govuk-heading-xl">${tools.name}</h1>`);
     });
 
-    it("sits beside the page content in a quarter-width column", async () => {
+    it("sits beside the page content in a column of its own, with the search box at its top", async () => {
       const html: string = await renderWithContents(contents);
 
-      expect(html).toContain('class="govuk-grid-column-one-quarter-from-desktop"');
-      expect(html).toContain('class="govuk-grid-column-three-quarters-from-desktop"');
+      expect(html).toContain('class="app-layout app-layout--contents"');
+      expect(html).toMatch(
+        /class="app-layout__contents"[\s\S]*role="search"[\s\S]*class="app-contents"[\s\S]*class="app-layout__main"/,
+      );
+      expect(html.match(/role="search"/g)).toHaveLength(1);
     });
 
-    it("is left out, with the page at full width, when there are no groups", async () => {
-      for (const value of [undefined, { label: "Contents", groups: [] }]) {
+    it("is left out, with the page at full width, when there are no sections", async () => {
+      for (const value of [undefined, { label: "Contents", sections: [] }]) {
         const html: string = await renderWithContents(value);
 
         expect(html).not.toContain("app-contents");
-        expect(html).toContain('class="govuk-grid-column-full"');
+        expect(html).toContain('class="app-layout"');
+        expect(html).not.toContain("app-layout--contents");
+        // The search box moves to the top of the page when there is no contents to hold it.
+        expect(html.match(/role="search"/g)).toHaveLength(1);
+        expect(html.indexOf('role="search"')).toBeLessThan(html.indexOf('class="app-layout"'));
       }
     });
   });
