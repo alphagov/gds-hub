@@ -397,24 +397,31 @@ The phase numbers are unchanged, so Phase 8 still follows Phase 6.
 
 ### Part b: infrastructure
 
-- **`gds-hub-infra`:**
-  - the GitHub OIDC provider, if not already there;
-  - the two upload roles and their trust;
-  - the Lambda's execution role;
-  - the app task role's new permissions: read the upload bucket, write the assets bucket, invalidate CloudFront.
-- **This repository, in a `content-sync` module and `modules/cdn`:**
+- **`gds-hub-infra`, which holds all the new AWS resources:**
+  - the upload roles (put-only) and their OIDC trust;
   - the upload and assets buckets;
-  - the S3 event, the Lambda function, its dead-letter queue and alarms;
-  - the KMS signing key;
-  - the sync header's own value, in a secret only the Lambda can read, and the regional WAF rules for it (`modules/edge`);
-  - the `/content-assets/*` response headers policy;
-  - a KMS key policy that lets only the Lambda's role sign;
-  - the `/content-assets/*` behaviour;
-  - the rule blocking `/internal/*`.
-  - Every output is `sensitive = true`.
-- **Prerequisite:** production's service Terraform, which this repository doesn't have yet.
+  - the KMS signing key, which only the Lambda's role can sign with;
+  - the Lambda (a placeholder until part c), its trigger, dead-letter queue, log group and alarms;
+  - the Lambda's role, and the app task role's new permissions;
+  - the sync header secret and its value, readable by the deploy role for the WAF rule;
+  - the assets bucket's address, published to SSM.
+- **This repository, in the existing `modules/cdn` and `modules/edge`:**
+  - the regional WAF rules;
+  - CloudFront blocking `/internal/*`;
+  - the `/content-assets/*` route with its response headers policy.
+
+  Values are read from `gds-hub-infra` by name at apply time, and every output is `sensitive = true`.
+
+- **What the two repositories share (names only):**
+  - The secret is `<name>-content-sync-header`: a plain string of at least 32 characters, sent as the `x-content-sync` header.
+  - The SSM parameter is `/hub/<environment>/content-sync/assets-bucket-domain`, holding the assets bucket's regional domain name.
+  - The deploy and plan roles may read both.
+  - The assets bucket's policy allows only the distribution in this stack's `cloudfront_distribution_arn` output.
+  - This stack's `content_sync` switch, in `environments/development/main.tf`, turns the sync on once `gds-hub-infra` has applied.
+
+- **Prerequisite:** production's service Terraform, which doesn't exist yet.
 - **Done when:**
-  - `terraform validate` passes, and a platform engineer has reviewed the role and bucket policies.
+  - Both repositories' plans show only the expected changes, and a platform engineer has reviewed the role, bucket and key policies.
   - The upload role can put a new object but can't read, list, delete or overwrite one, or be assumed from another branch or environment.
   - `/internal/*` is refused through CloudFront. On the Express URL, the sync header works only on `POST /internal/content-sync`, and CloudFront's origin value doesn't open `/internal/*`.
   - `/content-assets/*` responses carry the response headers policy.

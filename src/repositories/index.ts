@@ -23,6 +23,10 @@ import {
   type CatalogueReadRepository,
 } from "./catalogue-read-repository.js";
 import {
+  createContentSyncRepository,
+  type ContentSyncRepository,
+} from "./content-sync-repository.js";
+import {
   createContentReadRepository,
   type ContentReadRepository,
 } from "./content-read-repository.js";
@@ -47,6 +51,13 @@ export type {
 } from "./audit-log-repository.js";
 export type { CatalogueReadRepository } from "./catalogue-read-repository.js";
 export type { ContentReadRepository } from "./content-read-repository.js";
+export type {
+  ContentSyncRepository,
+  ContentSyncRunOutcome,
+  ContentSyncRunRecord,
+  ContentSyncRunStatus,
+  NewContentSyncRun,
+} from "./content-sync-repository.js";
 export {
   RepositoryError,
   type RepositoryErrorKind,
@@ -123,6 +134,8 @@ export interface TransactionRepositories {
   readonly migration: MigrationRepository;
   /** Reads the audit log. Entries are only added by the writes above. */
   readonly auditLog: AuditLogRepository;
+  /** The content sync's runs and used token IDs, and its locks. Not audited. */
+  readonly contentSync: ContentSyncRepository;
   /**
    * Runs `work` with repositories bound to one transaction, so several writes
    * (and their audit entries) are kept or rolled back together. If `work`
@@ -194,6 +207,7 @@ function createTransactionRepositories(executor: Executor): TransactionRepositor
     users: factories.users(executor),
     migration: createMigrationRepository(executor),
     auditLog: createAuditLogRepository(executor),
+    contentSync: createContentSyncRepository(executor),
     transaction<R>(work: (repositories: TransactionRepositories) => Promise<R>): Promise<R> {
       return runInTransaction(executor, (tx) => work(createTransactionRepositories(tx)));
     },

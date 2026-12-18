@@ -50,6 +50,12 @@ Because of this, the EE team has decided to re-write and modernise the Hub to en
 
 - Terraform
 
+### Content sync (added 2026-12-17)
+
+- Long-form pages come from the private `gds-hub-content` repository. Its workflows only upload to S3 (OIDC, put-only role). An S3 event starts a Lambda outside the VPC. The Lambda calls `POST /internal/content-sync` on the Express URL with its own header and a KMS-signed token, and the Hub writes the changes through its audited repositories. The regional WAF accepts the header only on that endpoint, and CloudFront blocks `/internal/*`.
+- The new AWS resources are in the private infrastructure repository, applied through its reviewed workflows, so the deploy role stays narrow. This repository only changes its WAF and CloudFront modules. See Phase 16 in `docs/build-plan.md`.
+- Every page and redirect change the sync makes is audited as `system:content_sync`. Its run records (`content_sync_runs`) and used token IDs (`content_sync_seen_jtis`) are operational records, written without `audit_log` rows, like the migration run records.
+
 ## Viewer Flow
 
 ```mermaid
@@ -140,5 +146,6 @@ Short- and long-term effects:
 | ---------- | --------------------- | --------------------------------------------------------------------------------------- |
 | 2026-11-05 | Jacob Bishop-Townsend | Created initial ADR                                                                     |
 | 2026-12-09 | GDS Hub team          | Added the `users` table and the viewer, editor and admin roles, stored but not enforced |
+| 2026-12-17 | GDS Hub team          | Added the content sync from `gds-hub-content`                                           |
 
 ---
