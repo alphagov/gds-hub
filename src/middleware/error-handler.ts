@@ -7,6 +7,7 @@ import {
   ERROR_PAGES,
   NO_PERMISSION_PAGE,
   SIGN_IN_PATH,
+  SIGN_OUT_PATH,
   type ErrorStatus,
 } from "../site-map.js";
 import type { ErrorViewModel, ViewName } from "../view-models.js";
@@ -74,8 +75,11 @@ function errorPage(
   req: Request,
   signIn: boolean,
 ): ErrorViewModel {
-  if (err instanceof NoPermissionError)
-    return { title: NO_PERMISSION_PAGE.title, askAnAdmin: true };
+  if (err instanceof NoPermissionError) {
+    return signIn
+      ? { title: NO_PERMISSION_PAGE.title, askAnAdmin: true, signOutAction: SIGN_OUT_PATH }
+      : { title: NO_PERMISSION_PAGE.title, askAnAdmin: true };
+  }
   const { title } = ERROR_PAGES[status];
   if (status === 401 && signIn) return { title, signInHref: signInHref(req) };
   return status === 500 ? { title, requestId } : { title };

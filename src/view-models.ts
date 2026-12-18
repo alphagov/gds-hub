@@ -465,6 +465,8 @@ export interface ErrorViewModel extends PageViewModel {
   readonly requestId?: string;
   /** On the 403 page: the person is signed in, and should ask a Hub admin for access. */
   readonly askAnAdmin?: boolean;
+  /** On the 403 page for a signed-in person, when the app signs people in: where the sign-out form posts. */
+  readonly signOutAction?: string;
   /** On the 401 page, when the app can sign people in: where to sign in and come back. */
   readonly signInHref?: string;
 }
