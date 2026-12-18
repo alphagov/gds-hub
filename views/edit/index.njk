@@ -1,6 +1,5 @@
 {# The kinds of record that can be edited. #}
 {% extends "layouts/listing.njk" %}
-{% from "govuk/components/button/macro.njk" import govukButton %}
 
 {% block intro %}
   <p class="govuk-body-l">{{ page.description }}</p>
@@ -8,8 +7,7 @@
     <p class="govuk-body"><a class="govuk-link" href="{{ page.manageMembers.href }}">{{ page.manageMembers.text }}</a></p>
   {% endif %}
   {% if page.signOutAction %}
-    <form method="post" action="{{ page.signOutAction }}" novalidate>
-      {{ govukButton({ text: "Sign out", classes: "govuk-button--secondary" }) }}
-    </form>
+    {% set action = page.signOutAction %}
+    {% include "partials/sign-out.njk" %}
   {% endif %}
 {% endblock %}

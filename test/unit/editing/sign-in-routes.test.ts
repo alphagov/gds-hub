@@ -282,6 +282,16 @@ describe("a signed-in person", () => {
     expect($("a.govuk-button").attr("href")).toBe("/sign-in");
   });
 
+  it("without an editor role can sign out from the permission page", async () => {
+    nextResult = { ok: true, person: { email: "vera.viewer@example.com", name: "Vera Viewer" } };
+    const response = await get("/edit", await signedInCookie());
+    expect(response.status).toBe(403);
+    const $ = cheerio.load(await response.text());
+    const form = $("form[action='/sign-out']");
+    expect(form.attr("method")).toBe("post");
+    expect(form.find("button").text().trim()).toBe("Sign out");
+  });
+
   it("can't be signed out by another site", async () => {
     const response = await fetch(`${running.baseUrl}/sign-out`, {
       method: "POST",
