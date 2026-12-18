@@ -1,4 +1,6 @@
 import { z } from "zod";
+import { CONTENT_SYNC_ENVIRONMENTS, type ContentSyncEnvironment } from "./content-sync/manifest.js";
+import { parseP256PublicKey, SyncTokenKeyError } from "./content-sync/sync-token.js";
 import { parseRsaPrivateKey } from "./editing/jwt-signer.js";
 import { JwtKeyError } from "./editing/jwt-verifier.js";
 
@@ -16,6 +18,14 @@ const SIGN_IN_SETTINGS = [
 const DEFAULT_SIGN_IN_ISSUER = "https://accounts.google.com";
 const DOMAIN = /^(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}$/;
 const LOCAL_HOSTS: ReadonlySet<string> = new Set(["localhost", "127.0.0.1"]);
+const CONTENT_SYNC_SETTINGS = [
+  "CONTENT_SYNC_ENVIRONMENT",
+  "CONTENT_SYNC_BUCKET",
+  "CONTENT_SYNC_PUBLIC_KEY",
+  "CONTENT_SYNC_KEY_ID",
+  "CONTENT_SYNC_ISSUER",
+  "CONTENT_SYNC_AUDIENCE",
+] as const;
 
 const configSchema = z.object({
   NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
@@ -45,6 +55,15 @@ const configSchema = z.object({
   SIGN_IN_CLIENT_SECRET: z.string().min(1).optional(),
   SIGN_IN_ALLOWED_DOMAINS: z.string().optional(),
   HUB_URL: z.url().optional(),
+  CONTENT_SYNC_ENVIRONMENT: z.enum(CONTENT_SYNC_ENVIRONMENTS).optional(),
+  CONTENT_SYNC_BUCKET: z
+    .string()
+    .regex(/^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$/, "must be an S3 bucket name")
+    .optional(),
+  CONTENT_SYNC_PUBLIC_KEY: z.string().optional(),
+  CONTENT_SYNC_KEY_ID: z.string().min(1).max(255).optional(),
+  CONTENT_SYNC_ISSUER: z.string().min(1).optional(),
+  CONTENT_SYNC_AUDIENCE: z.string().min(1).optional(),
 });
 
 const DATABASE_PARTS = [
@@ -110,6 +129,22 @@ type EditingConfig =
       readonly jwt: JwtConfig;
     };
 
+/**
+ * The content sync endpoint, POST /internal/content-sync. Off unless every
+ * CONTENT_SYNC_ setting is given.
+ */
+export interface ContentSyncConfig {
+  /** Which manifests this app accepts. Production never accepts a reset. */
+  readonly environment: ContentSyncEnvironment;
+  /** The upload bucket the content repository's workflow writes to. */
+  readonly bucket: string;
+  /** The KMS signing key's public key, as PEM. */
+  readonly publicKey: string;
+  readonly keyId: string;
+  readonly issuer: string;
+  readonly audience: string;
+}
+
 export type Config = EditingConfig & {
   readonly nodeEnv: "development" | "test" | "production";
   readonly port: number;
@@ -120,6 +155,8 @@ export type Config = EditingConfig & {
   /** Where the database is. In "iam" mode the address has no password. */
   readonly databaseUrl: string;
   readonly databaseAuth: DatabaseAuth;
+  /** Leave it out and /internal/content-sync is page not found. */
+  readonly contentSync?: ContentSyncConfig;
 };
 
 export class ConfigError extends Error {
@@ -163,6 +200,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   }
 
   const databaseUrl = resolveDatabaseUrl(data);
+  const contentSync = contentSyncConfig(data);
   return Object.freeze({
     nodeEnv: data.NODE_ENV,
     port: data.PORT,
@@ -172,6 +210,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     databaseUrl,
     databaseAuth: databaseAuthFrom(data),
     ...editingConfig(data),
+    ...(contentSync === undefined ? {} : { contentSync }),
   });
 }
 
@@ -179,6 +218,36 @@ function databaseAuthFrom(data: ParsedEnv): DatabaseAuth {
   return data.DATABASE_AUTH === "iam"
     ? { kind: "iam", region: data.AWS_REGION ?? "" }
     : { kind: "password" };
+}
+
+/**
+ * The content sync settings: undefined if none is given, or a ConfigError if
+ * only some are, so a half-configured endpoint never starts.
+ */
+function contentSyncConfig(data: ParsedEnv): ContentSyncConfig | undefined {
+  const missing = CONTENT_SYNC_SETTINGS.filter((name) => data[name] === undefined);
+  if (missing.length === CONTENT_SYNC_SETTINGS.length) return undefined;
+
+  const issues = missing.map((name) => `${name}: needed when any CONTENT_SYNC_ setting is given`);
+  if (data.CONTENT_SYNC_PUBLIC_KEY !== undefined) {
+    try {
+      parseP256PublicKey(data.CONTENT_SYNC_PUBLIC_KEY);
+    } catch (error) {
+      // The message describes the key's type, never its value.
+      if (!(error instanceof SyncTokenKeyError)) throw error;
+      issues.push(`CONTENT_SYNC_PUBLIC_KEY: ${error.message}`);
+    }
+  }
+  if (issues.length > 0) throw new ConfigError(issues);
+
+  return {
+    environment: data.CONTENT_SYNC_ENVIRONMENT ?? "production",
+    bucket: data.CONTENT_SYNC_BUCKET ?? "",
+    publicKey: data.CONTENT_SYNC_PUBLIC_KEY ?? "",
+    keyId: data.CONTENT_SYNC_KEY_ID ?? "",
+    issuer: data.CONTENT_SYNC_ISSUER ?? "",
+    audience: data.CONTENT_SYNC_AUDIENCE ?? "",
+  };
 }
 
 /** The editing settings, or a ConfigError naming every one that is missing or wrong. */

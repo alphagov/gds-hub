@@ -2,6 +2,7 @@ import compression from "compression";
 import express, { type Express, type Response } from "express";
 import helmet from "helmet";
 import type { Config } from "./config.js";
+import type { SyncTokenVerifier } from "./content-sync/sync-token.js";
 import { requireRole, type EditorIdentityProvider } from "./editing/editor-identity.js";
 import type { PreviewSigner } from "./editing/preview-signing.js";
 import type { Session } from "./editing/sign-in/session.js";
@@ -17,6 +18,7 @@ import { presentContents } from "./presenters/contents.js";
 import { adminRouter } from "./routes/admin.js";
 import { assetsRouter } from "./routes/assets.js";
 import { catalogueRouter } from "./routes/catalogue.js";
+import { contentSyncRouter } from "./routes/content-sync.js";
 import { contentRouter } from "./routes/content.js";
 import { editRouter } from "./routes/edit.js";
 import { healthRouter } from "./routes/health.js";
@@ -26,6 +28,7 @@ import { testOnlyRouter } from "./routes/test-only.js";
 import type { MemberAdminService } from "./services/admin/member-admin-service.js";
 import type { AuditService } from "./services/audit/audit-service.js";
 import type { CatalogueService } from "./services/catalogue/catalogue-service.js";
+import type { ContentSyncService } from "./services/content-sync/content-sync-service.js";
 import type { EditService } from "./services/editing/edit-service.js";
 import { createPreviewService } from "./services/editing/preview-service.js";
 import type { ContentService } from "./services/content/content-service.js";
@@ -75,6 +78,15 @@ export interface AppDependencies {
       secure: boolean;
     };
   };
+  /**
+   * POST /internal/content-sync. Leave it out and the address is page not
+   * found. server.ts passes it only when every CONTENT_SYNC_ setting is given.
+   */
+  contentSync?: {
+    /** Checks the Lambda's KMS-signed token. */
+    verifier: SyncTokenVerifier;
+    service: Pick<ContentSyncService, "accept">;
+  };
 }
 
 /** Builds the Express app. Does not start listening. */
@@ -87,6 +99,7 @@ export function createApp({
   redirects,
   history,
   editing,
+  contentSync,
 }: AppDependencies): Express {
   const app = express();
   // The contents is on every page, so production reuses one read for a few seconds.
@@ -121,6 +134,9 @@ export function createApp({
 
   app.use(assetsRouter());
   app.use(healthRouter(config.version));
+  if (contentSync !== undefined) {
+    app.use(contentSyncRouter(contentSync.verifier, contentSync.service));
+  }
   if (editing?.signIn !== undefined) {
     const { provider, session, secure } = editing.signIn;
     app.use(signInRouter(renderer, provider, session, { secure }));

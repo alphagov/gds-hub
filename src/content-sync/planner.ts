@@ -76,13 +76,14 @@ export interface PageUpdate {
   readonly pageId: number;
   /** Only the fields that change. */
   readonly changes: Partial<SyncedPageValues>;
-  /** True when the slug changes: a page renamed in the content repository. */
+  /** True when the page's address changes: renamed, or moved to another folder. */
   readonly moved: boolean;
 }
 
 export type RedirectWrite =
   | { readonly kind: "create"; readonly oldPath: string; readonly newPath: string }
-  | { readonly kind: "update"; readonly id: number; readonly newPath: string };
+  | { readonly kind: "update"; readonly id: number; readonly newPath: string }
+  | { readonly kind: "remove"; readonly id: number };
 
 export interface SyncPlan {
   readonly creates: readonly SyncedPageValues[];
@@ -126,13 +127,17 @@ function slugOf(path: string): string {
 
 /**
  * The page files that must be downloaded: any that the last run didn't apply
- * at the same SHA-256, or whose page is no longer in the database.
+ * at the same SHA-256, or whose page is no longer in the database. A reset
+ * downloads every file, so it also puts back a page changed in the database
+ * since the last run.
  */
 export function filesToDownload(
+  mode: ContentSyncMode,
   files: readonly PlanFile[],
   previous: ReadonlyMap<string, string>,
   existingSlugs: ReadonlySet<string>,
 ): PlanFile[] {
+  if (mode === "reset") return [...files];
   return files.filter(
     (file) => previous.get(file.path) !== file.sha256 || !existingSlugs.has(slugOf(file.path)),
   );
@@ -149,10 +154,11 @@ function changesBetween(
   existing: ExistingPage,
   values: SyncedPageValues,
 ): Partial<SyncedPageValues> {
-  const changes: Record<string, unknown> = {};
+  const changes: Partial<Record<keyof SyncedPageValues, unknown>> = {};
   for (const field of COMPARED_FIELDS) {
     if (!sameValue(existing[field], values[field])) changes[field] = values[field];
   }
+  // Each value was copied from `values` under its own field name.
   return changes as Partial<SyncedPageValues>;
 }
 
@@ -207,8 +213,10 @@ export function planSync(input: PlanInput): SyncPlan {
     const draft = input.drafts.get(file.path);
     const existing = pagesBySlug.get(slugOf(file.path));
     if (draft === undefined) {
-      // Not downloaded, so the last run applied it at this SHA-256.
-      if (existing === undefined) throw new SyncPlanError(`${file.path} was not downloaded`);
+      // Not downloaded, so the last run applied it at this SHA-256. A reset downloads every file.
+      if (existing === undefined || input.mode === "reset") {
+        throw new SyncPlanError(`${file.path} was not downloaded`);
+      }
       unchanged += 1;
       continue;
     }
@@ -225,9 +233,10 @@ export function planSync(input: PlanInput): SyncPlan {
       unchanged += 1;
       continue;
     }
-    updates.push({ pageId: existing.id, changes, moved: false });
     const oldAddress = pageAddress(existing);
-    if (oldAddress !== pageAddress(values)) moves.set(oldAddress, pageAddress(values));
+    const moved = oldAddress !== pageAddress(values);
+    updates.push({ pageId: existing.id, changes, moved });
+    if (moved) moves.set(oldAddress, pageAddress(values));
   }
 
   // Pages the last run applied whose files are gone. Each is moved, if a new
@@ -262,9 +271,7 @@ export function planSync(input: PlanInput): SyncPlan {
   }
 
   const removals = gone.map(({ page }) => ({ pageId: page.id, slug: page.slug }));
-  const owned = [...input.previous.keys()].filter((path) =>
-    pagesBySlug.has(slugOf(path)),
-  ).length;
+  const owned = [...input.previous.keys()].filter((path) => pagesBySlug.has(slugOf(path))).length;
   if (removals.length > removalAllowance(input.removalLimit, owned)) {
     throw new SyncPlanError(
       `the sync would remove ${removals.length} pages, more than one run may remove`,
@@ -273,11 +280,27 @@ export function planSync(input: PlanInput): SyncPlan {
 
   for (const [oldPath, newPath] of moves) wantedRedirects.push({ oldPath, newPath });
 
+  // Where every page will be once the plan is applied, and where removed pages were.
+  const removedIds = new Set(removals.map((removal) => removal.pageId));
+  const updatesById = new Map(updates.map((update) => [update.pageId, update.changes]));
+  const live = new Set([
+    ...input.pages
+      .filter((page) => !removedIds.has(page.id))
+      .map((page) => pageAddress({ ...page, ...updatesById.get(page.id) })),
+    ...creates.map(pageAddress),
+  ]);
+  const removed = new Set(
+    input.pages
+      .filter((page) => removedIds.has(page.id))
+      .map((page) => pageAddress(page))
+      .filter((address) => !live.has(address)),
+  );
+
   return {
     creates,
     updates,
     removals,
-    redirects: planRedirects(wantedRedirects, moves, input.redirects),
+    redirects: planRedirects(wantedRedirects, moves, input.redirects, { live, removed }),
     unchanged,
     appliedFiles: input.files.map(({ path, sha256 }) => ({ path, sha256 })),
   };
@@ -286,17 +309,20 @@ export function planSync(input: PlanInput): SyncPlan {
 /**
  * The redirect writes for the addresses that should now go somewhere new.
  * Existing redirects to a page that moved are pointed at its new address, so
- * no redirect leads to another.
+ * no redirect leads to another. A redirect from an address a page now has is
+ * removed, as is one to a page that is removed, so redirects can't loop.
  */
 function planRedirects(
   wanted: readonly { readonly oldPath: string; readonly newPath: string }[],
   moves: ReadonlyMap<string, string>,
   existing: readonly ExistingRedirect[],
+  addresses: { readonly live: ReadonlySet<string>; readonly removed: ReadonlySet<string> },
 ): RedirectWrite[] {
   const targets = new Map<string, string>();
   for (const { oldPath, newPath } of wanted) {
     const final = moves.get(newPath) ?? newPath;
-    if (oldPath === final) continue;
+    // A page is at that address, so a redirect from it would never be used.
+    if (oldPath === final || addresses.live.has(oldPath)) continue;
     const already = targets.get(oldPath);
     if (already !== undefined && already !== final) {
       throw new SyncPlanError(`two pages redirect from ${oldPath.slice(0, 200)}`);
@@ -313,6 +339,10 @@ function planRedirects(
   }
   for (const redirect of existing) {
     if (targets.has(redirect.oldPath)) continue;
+    if (addresses.live.has(redirect.oldPath) || addresses.removed.has(redirect.newPath)) {
+      writes.push({ kind: "remove", id: redirect.id });
+      continue;
+    }
     const moved = moves.get(redirect.newPath);
     if (moved !== undefined && moved !== redirect.oldPath) {
       writes.push({ kind: "update", id: redirect.id, newPath: moved });
