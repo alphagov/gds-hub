@@ -38,6 +38,11 @@ export const MAX_PAGE_BYTES = 1024 * 1024;
 export const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 /** The most all the files in one manifest may add up to. */
 export const MAX_MANIFEST_TOTAL_BYTES = 512 * 1024 * 1024;
+/**
+ * The most the page files may add up to. A run holds every page it reads in
+ * memory, on a task that also serves readers, so this is far below the total.
+ */
+export const MAX_MANIFEST_PAGE_BYTES = 64 * 1024 * 1024;
 export const MAX_PATH_LENGTH = 300;
 /** The length of content_sync_runs.claimed_subject. */
 export const MAX_SUBJECT_LENGTH = 200;
@@ -168,8 +173,10 @@ export const manifestSchema = z
     const paths = new Set<string>();
     const slugs = new Set<string>();
     let total = 0;
+    let pageTotal = 0;
     manifest.files.forEach((file, index) => {
       total += file.size;
+      if (file.kind === "page") pageTotal += file.size;
       // Paths are compared ignoring case, so two files can't differ only by it.
       const pathKey = file.path.toLowerCase();
       if (paths.has(pathKey)) {
@@ -197,6 +204,13 @@ export const manifestSchema = z
         code: "custom",
         path: ["files"],
         message: `the files must add up to at most ${MAX_MANIFEST_TOTAL_BYTES} bytes`,
+      });
+    }
+    if (pageTotal > MAX_MANIFEST_PAGE_BYTES) {
+      context.addIssue({
+        code: "custom",
+        path: ["files"],
+        message: `the pages must add up to at most ${MAX_MANIFEST_PAGE_BYTES} bytes`,
       });
     }
   });

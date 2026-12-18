@@ -49,9 +49,10 @@ const QUEUE_LOCK_KEY = 581_903_457;
 export interface ContentSyncRepository {
   /**
    * Records a token ID as used, until it expires. Returns false if it has
-   * been used before. Token IDs that have expired are cleared first.
+   * been used before. Token IDs that expired before `now` are cleared first:
+   * the app's clock, the one the token's expiry is checked against.
    */
-  recordJti(jti: string, expiresAt: Date): Promise<boolean>;
+  recordJti(jti: string, expiresAt: Date, now: Date): Promise<boolean>;
   /**
    * Takes the queue's lock until the open transaction ends, waiting for it if
    * another request holds it. Only works inside transaction().
@@ -103,11 +104,9 @@ export function createContentSyncRepository(executor: Executor): ContentSyncRepo
   };
 
   return {
-    recordJti: (jti, expiresAt) =>
+    recordJti: (jti, expiresAt, now) =>
       run(async () => {
-        await executor
-          .delete(contentSyncSeenJtis)
-          .where(lt(contentSyncSeenJtis.expiresAt, sql`now()`));
+        await executor.delete(contentSyncSeenJtis).where(lt(contentSyncSeenJtis.expiresAt, now));
         const inserted = await executor
           .insert(contentSyncSeenJtis)
           .values({ jti, expiresAt })
@@ -162,10 +161,7 @@ export function createContentSyncRepository(executor: Executor): ContentSyncRepo
           .select()
           .from(contentSyncRuns)
           .where(
-            and(
-              eq(contentSyncRuns.environment, environment),
-              eq(contentSyncRuns.status, "queued"),
-            ),
+            and(eq(contentSyncRuns.environment, environment), eq(contentSyncRuns.status, "queued")),
           );
         return row;
       }, "read"),
@@ -199,10 +195,7 @@ export function createContentSyncRepository(executor: Executor): ContentSyncRepo
           .update(contentSyncRuns)
           .set({ status: "running", startedAt: sql`now()`, updatedAt: sql`now()` })
           .where(
-            and(
-              eq(contentSyncRuns.environment, environment),
-              eq(contentSyncRuns.status, "queued"),
-            ),
+            and(eq(contentSyncRuns.environment, environment), eq(contentSyncRuns.status, "queued")),
           )
           .returning();
         return row;

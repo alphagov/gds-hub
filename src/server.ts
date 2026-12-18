@@ -1,5 +1,7 @@
 import { createApp } from "./app.js";
 import { ConfigError, loadConfig, type Config } from "./config.js";
+import { createS3ObjectStore } from "./content-sync/s3-object-store.js";
+import { createSyncTokenVerifier } from "./content-sync/sync-token.js";
 import type { EditorIdentityProvider } from "./editing/editor-identity.js";
 import { createJwtIdentity } from "./editing/jwt-identity.js";
 import { createJwtVerifier } from "./editing/jwt-verifier.js";
@@ -10,6 +12,7 @@ import { connectRepositories } from "./repositories/index.js";
 import { createMemberAdminService } from "./services/admin/member-admin-service.js";
 import { createAuditService } from "./services/audit/audit-service.js";
 import { createCatalogueService } from "./services/catalogue/catalogue-service.js";
+import { createContentSyncService } from "./services/content-sync/content-sync-service.js";
 import { createEditService } from "./services/editing/edit-service.js";
 import { createContentService } from "./services/content/content-service.js";
 import { createSearchService } from "./services/search/search-service.js";
@@ -91,6 +94,25 @@ if (config.editMode === "test") {
   );
 }
 
+// The content sync is off unless every CONTENT_SYNC_ setting is given.
+const contentSync =
+  config.contentSync === undefined
+    ? undefined
+    : {
+        verifier: createSyncTokenVerifier(config.contentSync),
+        service: createContentSyncService({
+          repositories: database.repositories,
+          store: createS3ObjectStore(config.contentSync.bucket),
+          logger,
+          settings: {
+            environment: config.contentSync.environment,
+            allowedModes:
+              config.contentSync.environment === "production" ? ["apply"] : ["apply", "reset"],
+          },
+        }),
+      };
+contentSync?.service.start();
+
 const server = createApp({
   config,
   logger,
@@ -100,6 +122,7 @@ const server = createApp({
   redirects,
   lastEdited: audit,
   ...(editing === undefined ? {} : { editing }),
+  ...(contentSync === undefined ? {} : { contentSync }),
 }).listen(config.port, (err?: Error) => {
   if (err) {
     logger.error("failed to start server", { err });
@@ -116,20 +139,25 @@ function shutdown(signal: NodeJS.Signals): void {
   }, SHUTDOWN_TIMEOUT_MS);
   timer.unref();
 
+  // No new sync run starts from now. One cut off by the timeout is rolled
+  // back, and marked failed the next time runs are processed.
+  const syncStopped = contentSync?.service.stop() ?? Promise.resolve();
   server.close((err) => {
     if (err) {
       logger.error("error during shutdown", { err });
       process.exit(1);
     }
-    database.close().then(
-      () => {
-        process.exit(0);
-      },
-      (closeError: unknown) => {
-        logger.error("error closing the database pool", { err: closeError });
-        process.exit(1);
-      },
-    );
+    syncStopped
+      .then(() => database.close())
+      .then(
+        () => {
+          process.exit(0);
+        },
+        (closeError: unknown) => {
+          logger.error("error closing the database pool", { err: closeError });
+          process.exit(1);
+        },
+      );
   });
 }
 

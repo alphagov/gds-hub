@@ -133,9 +133,7 @@ describe("a freshly migrated database", () => {
 
     expect(
       [...APP_TABLES, ...OPERATIONAL_TABLES].map((table) => getTableName(table)).sort(),
-    ).toEqual(
-      result.rows.map((row) => row.table_name),
-    );
+    ).toEqual(result.rows.map((row) => row.table_name));
   });
 
   it("has an audit entity type for every table except audit_log", () => {

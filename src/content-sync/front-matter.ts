@@ -78,7 +78,8 @@ export type PageFileParse =
 /** Whether markdown has any raw HTML, which a synced page may not. */
 export function hasRawHtml(markdown: string): boolean {
   let found = false;
-  walkTokens(lexer(markdown, { gfm: true }), (token) => {
+  // walkTokens returns the promises of async extensions. There are none here.
+  void walkTokens(lexer(markdown, { gfm: true }), (token) => {
     if (token.type === "html") found = true;
   });
   return found;
@@ -128,6 +129,8 @@ export function parsePageFile(text: string, target: PageFileTarget): PageFilePar
   }
   const body = text.slice(match[0].length).replace(/\r\n?/g, "\n");
   if (hasRawHtml(body)) issues.push("the page has raw HTML, which is not allowed");
+  // Postgres can't store it in text.
+  if (body.includes("\u0000")) issues.push("the page has a NUL character, which is not allowed");
   if (issues.length > 0) return refuse(...issues);
 
   return {
