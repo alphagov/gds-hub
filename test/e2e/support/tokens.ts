@@ -9,18 +9,21 @@ import { signToken } from "../../../src/editing/jwt-signer.js";
 
 export const E2E_ISSUER = "gds-hub-e2e";
 export const E2E_AUDIENCE = "localhost";
+/** The domain of the seed's people, which the mock OIDC server signs in. */
+export const E2E_SIGN_IN_DOMAIN = "example.com";
 
 const PRIVATE_KEY_VARIABLE = "E2E_JWT_PRIVATE_KEY";
 const PUBLIC_KEY_VARIABLE = "E2E_JWT_PUBLIC_KEY";
 
 /**
- * The public key for the signed-in test server. Called by playwright.config.ts,
- * which Playwright loads in the runner and again in every worker: the first
- * call makes the pair, and the workers find it in the environment.
+ * The private key for the signed-in test server, which signs its sessions.
+ * Called by playwright.config.ts, which Playwright loads in the runner and
+ * again in every worker: the first call makes the pair, and the workers find
+ * it in the environment.
  */
-export function e2ePublicKey(): string {
-  const existing = process.env[PUBLIC_KEY_VARIABLE];
-  if (existing !== undefined && process.env[PRIVATE_KEY_VARIABLE] !== undefined) return existing;
+export function e2ePrivateKey(): string {
+  const existing = process.env[PRIVATE_KEY_VARIABLE];
+  if (existing !== undefined && process.env[PUBLIC_KEY_VARIABLE] !== undefined) return existing;
   const { privateKey, publicKey } = generateKeyPairSync("rsa", {
     modulusLength: 2048,
     publicKeyEncoding: { type: "spki", format: "pem" },
@@ -28,7 +31,7 @@ export function e2ePublicKey(): string {
   });
   process.env[PRIVATE_KEY_VARIABLE] = privateKey;
   process.env[PUBLIC_KEY_VARIABLE] = publicKey;
-  return publicKey;
+  return privateKey;
 }
 
 /** People in the synthetic seed (src/db/seed/seed-data.ts). */
@@ -43,7 +46,7 @@ export interface Person {
   readonly name?: string;
 }
 
-/** A token like the Lambda@Edge sign-in makes, valid for an hour. */
+/** A token like the one the app makes at sign-in, valid for an hour. */
 export function tokenFor(person: Person): string {
   const privateKey = process.env[PRIVATE_KEY_VARIABLE];
   if (privateKey === undefined) throw new Error("the e2e key pair has not been made");
@@ -61,7 +64,7 @@ export function tokenFor(person: Person): string {
   );
 }
 
-/** Signs the browser in as `person`, as the Lambda@Edge would, by setting the TOKEN cookie. */
+/** Signs the browser in as `person` without going through Google, by setting the HUB_SESSION cookie. */
 export async function signInAs(
   context: BrowserContext,
   baseURL: string,
@@ -70,7 +73,7 @@ export async function signInAs(
   await context.clearCookies();
   await context.addCookies([
     {
-      name: "TOKEN",
+      name: "HUB_SESSION",
       value: tokenFor(person),
       url: baseURL,
       httpOnly: true,

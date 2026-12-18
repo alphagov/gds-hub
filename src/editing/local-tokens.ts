@@ -4,8 +4,8 @@ import { join } from "node:path";
 import { signToken } from "./jwt-signer.js";
 
 // Keys and tokens for trying the editor and admin views on a developer's
-// machine before the Lambda@Edge sign-in exists. The keys live in the
-// git-ignored .local-keys/ folder and are never used anywhere else.
+// machine without signing in with Google. The keys live in the git-ignored
+// .local-keys/ folder and are never used anywhere else.
 
 /** The issuer of every local token. No real environment uses it, so its tokens pass nowhere else. */
 export const LOCAL_ISSUER = "gds-hub-local";
@@ -46,13 +46,13 @@ export function ensureLocalKeys(dir: string): LocalKeys {
   return { privateKey, publicKey, created: true };
 }
 
-/** The lines to add to .env so the app checks local tokens. The public key is on one line. */
-export function localEnvSettings(publicKey: string, audience = LOCAL_AUDIENCE): string[] {
+/** The lines to add to .env so the app checks local tokens. The private key is on one line. */
+export function localEnvSettings(privateKey: string, audience = LOCAL_AUDIENCE): string[] {
   return [
     "EDIT_MODE=jwt",
     `EDIT_JWT_ISSUER=${LOCAL_ISSUER}`,
     `EDIT_JWT_AUDIENCE=${audience}`,
-    `EDIT_JWT_PUBLIC_KEY="${publicKey.trim().replaceAll("\n", "\\n")}"`,
+    `EDIT_JWT_PRIVATE_KEY="${privateKey.trim().replaceAll("\n", "\\n")}"`,
   ];
 }
 
@@ -64,7 +64,7 @@ export interface LocalTokenOptions {
   readonly now?: number;
 }
 
-/** A token like the Lambda@Edge will make, signed with the local private key. */
+/** A token like the app makes when someone signs in, signed with the local private key. */
 export function localToken(privateKey: string, options: LocalTokenOptions): string {
   const now = options.now ?? Math.floor(Date.now() / 1000);
   return signToken(

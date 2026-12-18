@@ -23,6 +23,16 @@ test("the ask an admin page has no accessibility problems", async ({ page, conte
   await expectNoViolations(page);
 });
 
+test("the edit page with the sign-out button has no accessibility problems", async ({
+  page,
+  context,
+}) => {
+  await signInAs(context, test.info().project.use.baseURL ?? "", SEED_PEOPLE.editor);
+  await page.goto("/edit");
+  await expect(page.getByRole("button", { name: "Sign out" })).toBeVisible();
+  await expectNoViolations(page);
+});
+
 test("the members pages have no accessibility problems", async ({ page, context }) => {
   await signInAs(context, test.info().project.use.baseURL ?? "", SEED_PEOPLE.admin);
 

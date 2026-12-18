@@ -3,7 +3,7 @@ import { SEED_PEOPLE, signInAs, type Person } from "./support/tokens.js";
 
 // These tests run against the app with sign-in switched on (EDIT_MODE=jwt in
 // playwright.config.ts), using the people in the synthetic seed. Each sign-in
-// is a TOKEN cookie signed with a key made for this run. Records and people
+// is a HUB_SESSION cookie signed with a key made for this run. Records and people
 // the tests add have names unique to the project and run, so reruns and the
 // with-JavaScript and without-JavaScript runs don't clash.
 
@@ -30,7 +30,7 @@ test("a person with no token is asked to sign in", async ({ page }) => {
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(
     "You need to sign in to make changes",
   );
-  await expect(page.getByRole("link", { name: /sign in again/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Sign in" })).toBeVisible();
 });
 
 test("a viewer is told to ask an admin for access", async ({ page, context }) => {

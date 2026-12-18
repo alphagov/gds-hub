@@ -28,7 +28,7 @@ export type IdentifiableRequest = Pick<Request, "headers">;
 /**
  * Decides who is editing. This is the one place editing asks "who is this?":
  * test mode answers with a fixed, unverified actor, and a provider that
- * verifies the Lambda@Edge JWT (or a later identity provider) can replace it
+ * verifies the signed-in HUB_SESSION cookie (or a later identity provider) can replace it
  * without any change to the routes.
  */
 export interface EditorIdentityProvider {

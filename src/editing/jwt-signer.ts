@@ -1,8 +1,9 @@
-import { createPrivateKey, sign, type KeyObject } from "node:crypto";
+import { createPrivateKey, createPublicKey, sign, type KeyObject } from "node:crypto";
+import { JwtKeyError, parseRsaPublicKey } from "./jwt-verifier.js";
 
-// Makes RS256 tokens in the shape the Lambda@Edge sign-in will make them, for
-// `npm run dev:token` and the tests. The app itself never signs a token: in
-// AWS it only has the public key.
+// Makes the RS256 tokens that the HUB_SESSION cookie holds. The app signs one when
+// someone signs in (src/editing/sign-in/session.ts), and `npm run dev:token`
+// and the tests sign them too.
 
 export interface TokenClaims {
   readonly email?: string;
@@ -26,4 +27,30 @@ export function signToken(claims: TokenClaims, privateKey: KeyObject | string): 
   const signed = `${encode({ alg: "RS256", typ: "JWT" })}.${encode(claims)}`;
   const signature = sign("RSA-SHA256", Buffer.from(signed, "ascii"), key);
   return `${signed}.${signature.toString("base64url")}`;
+}
+
+/**
+ * Reads a PEM RSA private key of at least 2048 bits. Line breaks written as
+ * "\n" are accepted. Gives the key as PEM with real line breaks, and its
+ * public key. Throws JwtKeyError for anything else. The message never
+ * includes the key.
+ */
+export function parseRsaPrivateKey(pem: string): { privateKey: string; publicKey: string } {
+  const text = pem.replaceAll("\\n", "\n").trim();
+  if (!text.startsWith("-----BEGIN PRIVATE KEY-----")) {
+    throw new JwtKeyError("must be a PEM private key");
+  }
+  let key: KeyObject;
+  try {
+    key = createPrivateKey(text);
+  } catch {
+    throw new JwtKeyError("must be a PEM private key");
+  }
+  const publicKey = createPublicKey(key).export({ type: "spki", format: "pem" }).toString();
+  try {
+    parseRsaPublicKey(publicKey);
+  } catch {
+    throw new JwtKeyError("must be an RSA private key of at least 2048 bits");
+  }
+  return { privateKey: text, publicKey };
 }

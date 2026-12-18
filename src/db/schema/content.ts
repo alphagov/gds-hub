@@ -80,7 +80,7 @@ export const auditLog = pgTable(
       .default(sql`'[]'::jsonb`),
     // MVP: the editor's email. A display name once there is an identity provider.
     actorName: varchar("actor_name", { length: 255 }).notNull(),
-    // MVP: the email from the verified Lambda@Edge JWT, or "system:..." for
+    // MVP: the email from the verified sign-in token, or "system:..." for
     // the data migration ("system:data_migration") and the seed.
     actorSubject: varchar("actor_subject", { length: 255 }).notNull(),
     requestId: varchar("request_id", { length: 128 }),

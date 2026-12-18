@@ -19,7 +19,7 @@ Editors add, change and delete records at `/edit`, and admins manage who can edi
 
 With Docker Compose, the app container only receives the variables named in `docker-compose.yml`. `EDIT_MODE` and `ALLOW_UNAUTHENTICATED_EDITING` are passed through from your shell or `.env`, and are blank (editing off) if you set neither. The image runs with `NODE_ENV=production`, so both are needed. The steps are in the README under "Try editing in the browser".
 
-This does not meet the Identity rule in `CLAUDE.md`, which says every `/edit/*` route must verify the Lambda@Edge JWT. It is a deliberate exception, kept until the new Lambda@Edge exists (see `docs/backlog.md`). Use `EDIT_MODE=jwt` wherever the token can be checked.
+This does not meet the Identity rule in `CLAUDE.md`, which says every `/edit/*` route must verify the sign-in token. It is a deliberate exception, kept until the development environment has its sign-in settings (see `docs/backlog.md`). Use `EDIT_MODE=jwt` wherever people can sign in.
 
 ## Preview
 
@@ -48,62 +48,134 @@ Add an entry to `EDIT_ENTITIES` in `src/editing/entities.ts`:
 
 The forms, routes, templates, service and index page read this entry, so no other code changes. The repository must exist in `src/repositories/index.ts` and be listed in `EditRepositories`. Add the new kind to the edit pages in `test/e2e/accessibility.spec.ts`.
 
-The end-to-end tests of sign-in (`test/e2e/signed-in-*.spec.ts`) run against a third app with `EDIT_MODE=jwt` on its own freshly seeded database (`test/e2e/support/serve-signed-in.ts`), with tokens signed by a key pair made when the tests start (`test/e2e/support/tokens.ts`).
+The end-to-end tests of sign-in (`test/e2e/signed-in-*.spec.ts`) run against a third app with `EDIT_MODE=jwt` on its own freshly seeded database (`test/e2e/support/serve-signed-in.ts`). It signs people in with a mock OIDC server that stands in for Google (`test/e2e/support/serve-oidc.ts`), and most tests set the `HUB_SESSION` cookie directly, signed by a key pair made when the tests start (`test/e2e/support/tokens.ts`).
 
 ## Sign-in and roles (`EDIT_MODE=jwt`)
 
 With `EDIT_MODE=jwt`, every `/edit/*` and `/admin/*` request is checked twice:
 
-1. **Who is it?** `src/editing/jwt-identity.ts` reads the `TOKEN` cookie and checks it with `src/editing/jwt-verifier.ts`. No token, or a token that fails any check, gives a 401 page that links back to the Hub, so the Lambda@Edge signs them in again. The app never redirects to sign-in itself.
+1. **Who is it?** `src/editing/jwt-identity.ts` reads the `HUB_SESSION` cookie and checks it with `src/editing/jwt-verifier.ts`. No token, or a token that fails any check, gives a 401 page with a "Sign in" button that comes back to the page asked for (after a form post, to `/edit`).
 2. **What may they do?** The email from the token is looked up in `users` (`repos.users.getByEmail`, case doesn't matter). Someone with no row is a `viewer`. `requireRole(identity, minimum)` in `src/editing/editor-identity.ts` lets the request through only for a known role at or above the minimum: `/edit/*` needs `editor`, `/admin/*` needs `admin`. A lower role, or one the code doesn't know, gives a 403 that says to ask a Hub admin.
 
 The role is looked up on every request, so removing someone or lowering their role stops them on their next request, however long their token has left.
 
 If the token has a name that differs from the person's stored name, the stored name is updated, with an audit entry. Every change is recorded with the email as `actor_subject` and the name as `actor_name`. Read pages for one record (tools, instances, vendors, services, policies and guidance) say "Last edited by Jane Smith on 9 December 2026", from the latest audit entry. When the change has no name, or the system made it (the seed, the data migration or test mode), they only give the date. Emails are never shown on read pages.
 
-The app only has the **public** key. The private key, and the Google client secret, stay with the Lambda@Edge.
+### Signing in with Google
 
-### The token
+The app signs people in itself, with OpenID Connect (`src/editing/sign-in/` and `src/routes/sign-in.ts`):
 
-The Lambda@Edge sign-in must make tokens like this. The current Lambda's token doesn't match (it has no `iss`, `email` or `name`, and uses the request's Host header as `aud`), so a new one is needed before `EDIT_MODE=jwt` can be used in AWS.
+1. `GET /sign-in?returnTo=<path>` makes a new state, nonce and PKCE verifier, keeps them and the checked `returnTo` path in a short-lived `SIGN_IN` cookie (`HttpOnly`, `SameSite=Lax`, path `/sign-in`, 10 minutes), and sends the browser to Google. With one allowed domain it also sends Google's `hd` hint.
+2. Google sends the browser back to `GET /sign-in/callback`. The app clears the `SIGN_IN` cookie, checks the state, swaps the code for Google's ID token (with the client secret and PKCE verifier), and checks the token with `jose` against Google's published keys: signature (RS256 only), `iss`, `aud`, `exp`, `iat` and `azp`. Then it checks the nonce, that `email_verified` is true, and that both the email's domain and Google's `hd` claim are in `SIGN_IN_ALLOWED_DOMAINS`. `hd` is only set for accounts that GDS manages, so a personal Google account made with a work email address can't sign in.
+3. The app sets its own `HUB_SESSION` cookie and sends the person back to `returnTo`. `returnTo` is only ever a path on the Hub.
+4. `POST /sign-out` (the "Sign out" button on `/edit`) clears the `HUB_SESSION` cookie. The app keeps no list of sessions, so a copy of the cookie taken before sign-out remains valid until its expiry and can be renewed before it expires, up to 8 hours after the original sign-in. To stop someone at once, lower their role or remove them in `/admin/members`.
 
-| Part         | Value                                                                                                        |
-| ------------ | ------------------------------------------------------------------------------------------------------------ |
-| Where        | Cookie `TOKEN`, with `HttpOnly`, `Secure` and `SameSite=Lax`                                                 |
-| Algorithm    | RS256 only. A token with any other `alg`, including `none` and `HS256`, or with a `crit` header, is refused  |
-| Key          | RSA, at least 2048 bits. The app is given the public key as PEM (`EDIT_JWT_PUBLIC_KEY`)                      |
-| `iss`        | A fixed value, the same as `EDIT_JWT_ISSUER`                                                                 |
-| `aud`        | The Hub's host, the same as `EDIT_JWT_AUDIENCE`. A list is accepted if it includes it                        |
-| `email`      | The person's Google email address. Required                                                                  |
-| `name`       | The person's name from Google. Optional                                                                      |
-| `iat`, `exp` | When the token was made and when it stops working. `exp` is required. The lifetime should be hours, not days |
-| `nbf`        | Optional. When the token starts working                                                                      |
+A sign-in that fails for any reason (cancelled, wrong state or nonce, a token that fails a check, or an account at another domain) gives the 401 page and logs the reason, never the token or email. Every response is `Cache-Control: no-store`.
 
-The app allows 30 seconds of clock difference for `exp`, `nbf` and `iat`. The lifetime is how long a leaver's last token keeps working after their Google account is suspended, unless they are also removed from `users`.
+The routes only use the `SignInProvider` interface (`src/editing/sign-in/sign-in-provider.ts`). Another OIDC provider is a change to its settings. A provider that isn't OIDC is a new implementation of the interface, and the routes, session, roles and audit don't change.
+
+### The session
+
+The `HUB_SESSION` cookie is an RS256 JWT that the app signs with `EDIT_JWT_PRIVATE_KEY` and checks with the public key made from it. It holds the email, the name, `iss`, `aud`, `iat`, `exp` and `auth_time` (when the person signed in). Each `/edit` or `/admin` request sets a new one, so a session ends 2 hours after the last request, and always 8 hours after signing in (`src/editing/sign-in/session.ts`). The role is still read from `users` on every request.
+
+The 8 hours is how long a leaver can keep editing after their Google account is suspended, unless they are also removed from `users`.
 
 ### Settings
 
-| Variable                 | Description                                                            |
-| ------------------------ | ---------------------------------------------------------------------- |
-| `EDIT_MODE`              | `jwt`                                                                  |
-| `EDIT_JWT_PUBLIC_KEY`    | The Lambda@Edge public key, as PEM. Line breaks may be written as `\n` |
-| `EDIT_JWT_ISSUER`        | The `iss` the tokens must have                                         |
-| `EDIT_JWT_AUDIENCE`      | The `aud` the tokens must have                                         |
-| `PREVIEW_SIGNING_SECRET` | At least 32 characters, as for test mode                               |
+| Variable                  | Description                                                                                                       |
+| ------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| `EDIT_MODE`               | `jwt`                                                                                                             |
+| `EDIT_JWT_PRIVATE_KEY`    | RSA private key (PEM, at least 2048 bits) that signs the `HUB_SESSION` cookie. Line breaks may be written as `\n` |
+| `EDIT_JWT_ISSUER`         | The `iss` of the `HUB_SESSION` cookie                                                                             |
+| `EDIT_JWT_AUDIENCE`       | The `aud` of the `HUB_SESSION` cookie, such as the Hub's host                                                     |
+| `PREVIEW_SIGNING_SECRET`  | At least 32 characters, as for test mode                                                                          |
+| `SIGN_IN_CLIENT_ID`       | The Google OAuth client's ID                                                                                      |
+| `SIGN_IN_CLIENT_SECRET`   | The Google OAuth client's secret                                                                                  |
+| `SIGN_IN_ALLOWED_DOMAINS` | The email domains that can sign in, separated by commas                                                           |
+| `HUB_URL`                 | The Hub's address as people see it, with no path. The callback is `<HUB_URL>/sign-in/callback`                    |
+| `SIGN_IN_ISSUER`          | Optional. `https://accounts.google.com` unless set. The tests use a mock server                                   |
 
-The app doesn't start if any of these is missing, or if the key isn't an RSA public key of at least 2048 bits. The messages name the setting, never its value.
+The app doesn't start if any of the first five is missing, or if the key isn't an RSA private key of at least 2048 bits. The `SIGN_IN_*` settings and `HUB_URL` are all set or none: with none, `/sign-in` is page not found and the `HUB_SESSION` cookie has to be set another way (see below). The issuer and `HUB_URL` must be `https`, except to `localhost` outside production. The messages name the setting, never its value.
 
 ### Try it locally
 
-`npm run dev:token` makes tokens like the Lambda's, signed with a key pair on your machine:
+There are three ways, from quickest to closest to real.
+
+**1. Sign in with the mock Google server (no Google account needed).** It signs in anyone who clicks "Sign in", with no password, as the person you choose. It only listens on `localhost` and refuses to run with `NODE_ENV=production`.
+
+```bash
+docker compose up -d db
+npm run db:migrate && npm run db:seed      # the seed's people: admin, editor, viewer
+npm run dev:token -- eden.editor@example.com   # once: makes .local-keys/ and prints the EDIT_JWT_* lines
+MOCK_SIGN_IN_EMAIL=avery.admin@example.com npm run dev:mock-sign-in   # in its own terminal
+```
+
+Then add these to `.env` (with the `EDIT_JWT_*` lines that `dev:token` printed, and remove any old `EDIT_JWT_PUBLIC_KEY`), and start the app with `node --env-file=.env --import tsx src/server.ts` (`npm run dev` doesn't read `.env`):
+
+```bash
+EDIT_MODE=jwt
+PREVIEW_SIGNING_SECRET=<output of: openssl rand -hex 32>
+SIGN_IN_ISSUER=http://localhost:9400
+SIGN_IN_CLIENT_ID=hub-local
+SIGN_IN_CLIENT_SECRET=local-only
+SIGN_IN_ALLOWED_DOMAINS=example.com
+HUB_URL=http://localhost:3000
+```
+
+Go to http://localhost:3000/edit and choose "Sign in". To try another role, stop the mock server, start it again with another `MOCK_SIGN_IN_EMAIL` (`eden.editor@example.com` or `val.viewer@example.com`), and sign out and in again. Without `MOCK_SIGN_IN_EMAIL` it signs in the editor.
+
+**2. Sign in with real Google.** In a Google Cloud project you may use, make an OAuth client of type "Web application" with the authorised redirect URI `http://localhost:3000/sign-in/callback`. Use its ID and secret as `SIGN_IN_CLIENT_ID` and `SIGN_IN_CLIENT_SECRET`, remove `SIGN_IN_ISSUER` (it is Google unless set), and set `SIGN_IN_ALLOWED_DOMAINS` to your organisation's domains. Give yourself a role with `npm run grant-admin -- <your email>`. Never commit the client secret: keep it in `.env`, which git ignores.
+
+**3. Set the cookie by hand.** To try roles without any sign-in, `npm run dev:token` makes `HUB_SESSION` cookies signed with a key pair on your machine:
 
 ```bash
 npm run dev:token -- eden.editor@example.com "Eden Editor"
 ```
 
-The first run makes a key pair in `.local-keys/` (git-ignored). Every run prints the lines to add to `.env` (`EDIT_MODE=jwt` and the three `EDIT_JWT_*` settings) and then the token. Restart the app after changing `.env`, then set a cookie called `TOKEN` with the token as its value for the Hub's address, for example in your browser's developer tools. Use the seed's people to try each role: `avery.admin@example.com` (admin), `eden.editor@example.com` (editor) and `val.viewer@example.com` (viewer).
+The first run makes a key pair in `.local-keys/` (git-ignored). Every run prints the lines to add to `.env` (`EDIT_MODE=jwt` and the three `EDIT_JWT_*` settings, including the private key) and then the token. Restart the app after changing `.env`, then set a cookie called `HUB_SESSION` with the token as its value for the Hub's address, for example in your browser's developer tools. Use the seed's people to try each role: `avery.admin@example.com` (admin), `eden.editor@example.com` (editor) and `val.viewer@example.com` (viewer).
 
 The tokens use the issuer `gds-hub-local`, so they can't pass the check in a real environment. The script refuses to run with `NODE_ENV=production`, and the tokens last 8 hours.
+
+### Going live
+
+This change has everything the app needs. Sign-in only switches on once its settings exist, so merging it changes nothing in an environment that is still in test mode.
+
+What changes for people:
+
+- **Readers:** nothing. Anyone inside the IP allow-list can still read the Hub without signing in.
+- **Editors:** they choose "Sign in", pick their GDS Google account, and come back to the page they were on. Only people an admin has listed can edit. Today, in test mode, anyone on the network can.
+- **Admins:** they decide who can edit at `/admin/members`. Removing someone stops them on their next request.
+- **Sessions:** people stay signed in while they work. They are signed out after 2 hours with no activity, and always after 8 hours.
+- **Leavers:** removing someone from `/admin/members` stops them at once, on their next request. If they are only suspended in Google, they can keep editing for up to 8 hours, until their session ends. Remove leavers from `/admin/members` as part of offboarding.
+
+To go live in an environment:
+
+1. **Register the Hub with Google.** Someone who manages GDS's Google Cloud makes an OAuth client of type "Web application", internal to the organisation, with the redirect URI `https://<hub address>/sign-in/callback`. This gives a client ID (not secret) and a client secret.
+2. **Store two secrets in Secrets Manager:** the client secret, and a new RSA private key (2048 bits or more) that signs the session cookie, for example from `openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048`. Never put either in this repository.
+3. **Give the app its settings and switch off test mode** (PR 2, below).
+4. **Make the first admin** with `grant-admin` as a one-off task (see "The first admin"). They add everyone else at `/admin/members`.
+5. **Check it works:** the app logs "sign-in provider is ready" when it starts; an admin, an editor and a viewer each see what they should; and an account outside the allowed domains is refused.
+
+Each environment (development now, pre-prod and prod later) has its own Google client, secrets and first admin.
+
+#### PR 2: infrastructure
+
+The infrastructure work is a second pull request, after this one is merged:
+
+- **In the infrastructure repository:**
+  - Create the two secrets for each environment, `<name>-app-sign-in-client-secret` and `<name>-app-session-key`, as it does for the preview secret, and let the execution role read them. An administrator sets their values.
+  - Keep the Google OAuth client's ID and redirect URI with the environment's other settings.
+- **In this repository's Terraform** (`infrastructure/terraform/modules/service` and `environments/development`):
+  - Look the two secrets up and pass them to the service as `SIGN_IN_CLIENT_SECRET` and `EDIT_JWT_PRIVATE_KEY`.
+  - Pass `SIGN_IN_CLIENT_ID`, `SIGN_IN_ALLOWED_DOMAINS` (the old and the new GDS domain), `HUB_URL`, `EDIT_JWT_ISSUER` and `EDIT_JWT_AUDIENCE` as variables, never hard-coded in a public file.
+  - Replace `test_mode_editing` with a switch that sets `EDIT_MODE=jwt`, and keep `PREVIEW_SIGNING_SECRET`.
+  - Check that CloudFront sends `/edit*`, `/admin*`, `/sign-in*` and `/sign-out` to the app uncached, with cookies and query strings. The caching of read pages is a later change (see `docs/backlog.md`).
+
+Agree these with the team first:
+
+- ADR-FD005, because sign-in in the app replaces the planned Lambda@Edge.
+- The Hub's address. The Google redirect URI and `HUB_URL` depend on it, so a custom domain later means updating both.
+- Leavers: removing someone from `/admin/members` stops them at once. A person only suspended in Google can keep editing for up to 8 hours.
 
 ### Managing members
 

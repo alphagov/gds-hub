@@ -57,8 +57,12 @@ Ideas raised during phases that are out of scope for the phase that found them.
 - Add a production environment to the pipeline: a second environment directory here and in the infrastructure repository, GitHub environments and an entry in the workflows' matrices, once the branching and release approach is decided (Phase 14).
 - Choose production's `rollout` values when it is added. Development waits 1 minute after the canary and 1 after the full traffic shift; production may want longer, so the canary's alarm rollback has time to catch a slow failure (Phase 14).
 - Cache the image build's Docker layers in CodeBuild (local or ECR cache), so a deploy that changes only `src` doesn't reinstall dependencies. The cache setting is on the CodeBuild project, in the infrastructure repository (Phase 14).
-- Build the new Lambda@Edge sign-in that makes tokens to the spec in `docs/editing.md` (RS256, `iss`, `aud`, `email`, `name`, a lifetime of hours), attach it to the CloudFront distribution, and switch the development environment from test mode to `EDIT_MODE=jwt`. Agree the token lifetime with the team (Phase 7b).
-- Add `EDIT_JWT_PUBLIC_KEY`, `EDIT_JWT_ISSUER` and `EDIT_JWT_AUDIENCE` to the service's Terraform, and run `grant-admin` as a one-off task for the first admin in the development database (Phase 7b).
+- PR 2 for sign-in: the secrets, settings and switch from test mode to `EDIT_MODE=jwt`, as listed under "Going live" in `docs/editing.md`, then `grant-admin` for the first admin.
+- Sign in with Google for read pages too, so the app doesn't rely on the WAF IP allow-list alone.
+- CloudFront caching: send `/edit*`, `/admin*`, `/sign-in*`, `/sign-out` and `/search` to the app uncached, with all cookies and query strings forwarded. Serve every other path from the cache with no cookies in the cache key, so `HUB_SESSION` never reaches a cached page. Read pages then show "Last edited by" and new content only after the cache is cleared or expires (Phase 12).
+- Let two sign-ins run at once (for example in two tabs) by keeping one pending sign-in per state value, instead of one `SIGN_IN` cookie.
+- Keep what an editor typed when a save is refused because their session has ended (for example, sign in again and come back to the form with the values).
+- Consider replacing the hand-written RS256 code in `src/editing/jwt-verifier.ts` and `jwt-signer.ts` with `jose`, now that it is a dependency.
 - Decide what a `viewer` can do beyond reading. For now a viewer can only read, the same as someone who isn't a member (Phase 7).
 - Remove `ALLOW_UNAUTHENTICATED_EDITING` and test mode once every environment uses `EDIT_MODE=jwt`.
 - Let `db:reset` accept a database whose only `system:` audit entries are from test mode or `grant-admin`, so a local database that has been edited can still be reset.
