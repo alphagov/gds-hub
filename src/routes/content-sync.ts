@@ -1,4 +1,5 @@
 import { Router, type Response } from "express";
+import { createAttemptLimiter, type AttemptLimiter } from "../lib/attempt-limiter.js";
 import type { SyncTokenVerifier } from "../content-sync/sync-token.js";
 import type { ContentSyncService } from "../services/content-sync/content-sync-service.js";
 
@@ -10,13 +11,20 @@ import type { ContentSyncService } from "../services/content-sync/content-sync-s
 // The token is read from the Authorization header and never logged. The body
 // is never read: the token names the manifest. Every token the verifier
 // refuses gets the same 401, so a caller can't learn which check failed.
+//
+// Failed tokens are counted per client address. A caller that fails too often
+// gets 429 until the window ends, without its token being checked.
 
 export const CONTENT_SYNC_PATH = "/internal/content-sync";
+
+const MAX_FAILED_ATTEMPTS = 10;
+const FAILURE_WINDOW_MS = 60_000;
 
 const BEARER = /^Bearer ([A-Za-z0-9._-]+)$/;
 
 export interface ContentSyncResponse {
-  readonly status: "accepted" | "refused" | "replayed" | "unauthorised" | "unavailable";
+  readonly status:
+    "accepted" | "refused" | "replayed" | "unauthorised" | "unavailable" | "rate-limited";
   /** The run recorded for the manifest, if there is one. */
   readonly runId?: number;
   /** Why the manifest was refused. Safe to return: it says nothing about the content. */
@@ -30,6 +38,10 @@ function send(res: Response, statusCode: number, body: ContentSyncResponse): voi
 export function contentSyncRouter(
   verifier: SyncTokenVerifier,
   service: Pick<ContentSyncService, "accept">,
+  limiter: AttemptLimiter = createAttemptLimiter({
+    maxFailures: MAX_FAILED_ATTEMPTS,
+    windowMs: FAILURE_WINDOW_MS,
+  }),
 ): Router {
   const router = Router();
 
@@ -40,14 +52,27 @@ export function contentSyncRouter(
 
   router.post(CONTENT_SYNC_PATH, async (req, res) => {
     const log = res.locals.logger.child({ component: "content-sync" });
+    // req.ip follows the app's trust proxy setting, so it is the caller and not the load balancer.
+    const caller = req.ip ?? "unknown";
+    const wait = limiter.blockedFor(caller);
+    if (wait !== undefined) {
+      log.warn("content sync refused: too many failed attempts");
+      res.set("Retry-After", String(wait));
+      send(res, 429, { status: "rate-limited" });
+      return;
+    }
+
     const token = BEARER.exec(req.get("authorization") ?? "")?.[1];
     const verification =
       token === undefined ? ({ ok: false, reason: "malformed" } as const) : verifier.verify(token);
     if (!verification.ok) {
+      limiter.recordFailure(caller);
       log.warn("content sync token refused", { reason: verification.reason });
       send(res, 401, { status: "unauthorised" });
       return;
     }
+
+    limiter.recordSuccess(caller);
 
     let result;
     try {

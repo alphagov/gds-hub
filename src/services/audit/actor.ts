@@ -1,7 +1,7 @@
 /**
  * Who made a change, as recorded in every audit_log entry.
  *
- * `email` is the editor's email address from the verified Lambda@Edge JWT, or
+ * `email` is the editor's email address from the verified sign-in token, or
  * a system actor such as "system:data_migration". It is stored as
  * actor_subject. actor_name is the editor's name when the token has one, and
  * the email otherwise.

@@ -6,4 +6,8 @@
   {% if page.manageMembers %}
     <p class="govuk-body"><a class="govuk-link" href="{{ page.manageMembers.href }}">{{ page.manageMembers.text }}</a></p>
   {% endif %}
+  {% if page.signOutAction %}
+    {% set action = page.signOutAction %}
+    {% include "partials/sign-out.njk" %}
+  {% endif %}
 {% endblock %}

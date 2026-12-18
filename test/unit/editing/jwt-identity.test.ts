@@ -1,6 +1,11 @@
 import { generateKeyPairSync, type KeyObject } from "node:crypto";
 import { beforeAll, describe, expect, it, vi } from "vitest";
-import { cookieValue, createJwtIdentity, TOKEN_COOKIE } from "../../../src/editing/jwt-identity.js";
+import {
+  cookieValue,
+  createJwtIdentity,
+  EDITOR_SIGN_IN_SECONDS,
+  SESSION_COOKIE,
+} from "../../../src/editing/jwt-identity.js";
 import { signToken } from "../../../src/editing/jwt-signer.js";
 import { createJwtVerifier, type JwtVerifier } from "../../../src/editing/jwt-verifier.js";
 import type { UserRecord, UserRepository } from "../../../src/repositories/index.js";
@@ -32,6 +37,7 @@ function token(claims: Readonly<Record<string, unknown>> = {}): string {
       iss: ISSUER,
       aud: AUDIENCE,
       iat: now,
+      auth_time: now,
       exp: now + 3600,
       ...claims,
     },
@@ -66,7 +72,7 @@ describe("identifying an editor from the token cookie", () => {
   it("gives a verified actor with the role from users", async () => {
     const { users } = fakeUsers(user({ role: "admin" }));
     const identity = await createJwtIdentity({ verifier, users }).identify(
-      request(`${TOKEN_COOKIE}=${token()}`),
+      request(`${SESSION_COOKIE}=${token()}`),
     );
 
     expect(identity).toEqual({
@@ -79,7 +85,7 @@ describe("identifying an editor from the token cookie", () => {
   it("finds the person whatever the case of the email in the token", async () => {
     const { users, getByEmail } = fakeUsers(user());
     await createJwtIdentity({ verifier, users }).identify(
-      request(`${TOKEN_COOKIE}=${token({ email: "Eden.Editor@Example.com" })}`),
+      request(`${SESSION_COOKIE}=${token({ email: "Eden.Editor@Example.com" })}`),
     );
 
     expect(getByEmail).toHaveBeenCalledWith("eden.editor@example.com");
@@ -88,7 +94,7 @@ describe("identifying an editor from the token cookie", () => {
   it("makes someone with no row a viewer", async () => {
     const { users } = fakeUsers(undefined);
     const identity = await createJwtIdentity({ verifier, users }).identify(
-      request(`${TOKEN_COOKIE}=${token()}`),
+      request(`${SESSION_COOKIE}=${token()}`),
     );
 
     expect(identity?.role).toBe("viewer");
@@ -106,7 +112,9 @@ describe("identifying an editor from the token cookie", () => {
     const expired = token({ exp: Math.floor(Date.now() / 1000) - 3600 });
 
     expect(
-      await createJwtIdentity({ verifier, users }).identify(request(`${TOKEN_COOKIE}=${expired}`)),
+      await createJwtIdentity({ verifier, users }).identify(
+        request(`${SESSION_COOKIE}=${expired}`),
+      ),
     ).toBeUndefined();
     expect(getByEmail).not.toHaveBeenCalled();
   });
@@ -114,7 +122,7 @@ describe("identifying an editor from the token cookie", () => {
   it("does not identify a token whose email is a system actor", async () => {
     const { users } = fakeUsers(user());
     const identity = await createJwtIdentity({ verifier, users }).identify(
-      request(`${TOKEN_COOKIE}=${token({ email: "system:data_migration" })}`),
+      request(`${SESSION_COOKIE}=${token({ email: "system:data_migration" })}`),
     );
 
     expect(identity).toBeUndefined();
@@ -122,7 +130,7 @@ describe("identifying an editor from the token cookie", () => {
 
   it("updates the stored name when the token's name differs, with an audit entry", async () => {
     const { users, update } = fakeUsers(user({ displayName: "Old Name" }));
-    await createJwtIdentity({ verifier, users }).identify(request(`${TOKEN_COOKIE}=${token()}`));
+    await createJwtIdentity({ verifier, users }).identify(request(`${SESSION_COOKIE}=${token()}`));
 
     expect(update).toHaveBeenCalledWith(
       7,
@@ -135,7 +143,7 @@ describe("identifying an editor from the token cookie", () => {
   it("records the request's ID on the name update, for tracing it in the logs", async () => {
     const { users, update } = fakeUsers(user({ displayName: "Old Name" }));
     await createJwtIdentity({ verifier, users }).identify(
-      request(`${TOKEN_COOKIE}=${token()}`),
+      request(`${SESSION_COOKIE}=${token()}`),
       "request-123",
     );
 
@@ -149,7 +157,7 @@ describe("identifying an editor from the token cookie", () => {
 
   it("leaves the stored name alone when it matches", async () => {
     const { users, update } = fakeUsers(user());
-    await createJwtIdentity({ verifier, users }).identify(request(`${TOKEN_COOKIE}=${token()}`));
+    await createJwtIdentity({ verifier, users }).identify(request(`${SESSION_COOKIE}=${token()}`));
 
     expect(update).not.toHaveBeenCalled();
   });
@@ -159,7 +167,7 @@ describe("identifying an editor from the token cookie", () => {
     // JSON drops an undefined claim, so the token has no name.
     const signed = token({ name: undefined });
     const identity = await createJwtIdentity({ verifier, users }).identify(
-      request(`${TOKEN_COOKIE}=${signed}`),
+      request(`${SESSION_COOKIE}=${signed}`),
     );
 
     expect(identity?.actor.name).toBe("Stored Name");
@@ -167,21 +175,64 @@ describe("identifying an editor from the token cookie", () => {
   });
 });
 
+describe("how long since signing in", () => {
+  const nowSeconds = () => Math.floor(Date.now() / 1000);
+
+  async function identifyAs(role: UserRecord["role"] | undefined, claims: Record<string, unknown>) {
+    const { users } = fakeUsers(role === undefined ? undefined : user({ role }));
+    return createJwtIdentity({ verifier, users }).identify(
+      request(`${SESSION_COOKIE}=${token(claims)}`),
+    );
+  }
+
+  it.each(["editor", "admin"] as const)(
+    "lets an %s in just before they must sign in again",
+    async (role) => {
+      const identity = await identifyAs(role, {
+        auth_time: nowSeconds() - EDITOR_SIGN_IN_SECONDS + 60,
+      });
+      expect(identity?.role).toBe(role);
+    },
+  );
+
+  it.each(["editor", "admin"] as const)(
+    "makes an %s sign in again after the limit",
+    async (role) => {
+      const identity = await identifyAs(role, {
+        auth_time: nowSeconds() - EDITOR_SIGN_IN_SECONDS - 60,
+      });
+      expect(identity).toBeUndefined();
+    },
+  );
+
+  it("makes an editor whose token has no sign-in time sign in again", async () => {
+    expect(await identifyAs("editor", { auth_time: undefined })).toBeUndefined();
+  });
+
+  it.each([["viewer" as const], [undefined]])(
+    "lets a reader (%s) in for the whole session",
+    async (role) => {
+      const identity = await identifyAs(role, { auth_time: nowSeconds() - 7 * 60 * 60 });
+      expect(identity?.role).toBe("viewer");
+    },
+  );
+});
+
 describe("reading one cookie", () => {
   it("finds the cookie among others", () => {
-    expect(cookieValue("a=1; TOKEN=abc.def.ghi; b=2", "TOKEN")).toBe("abc.def.ghi");
+    expect(cookieValue("a=1; HUB_SESSION=abc.def.ghi; b=2", "HUB_SESSION")).toBe("abc.def.ghi");
   });
 
   it("ignores a cookie whose name only starts the same", () => {
-    expect(cookieValue("TOKENX=abc", "TOKEN")).toBeUndefined();
+    expect(cookieValue("HUB_SESSIONX=abc", "HUB_SESSION")).toBeUndefined();
   });
 
   it("treats a cookie sent twice as missing", () => {
-    expect(cookieValue("TOKEN=one; TOKEN=two", "TOKEN")).toBeUndefined();
+    expect(cookieValue("HUB_SESSION=one; HUB_SESSION=two", "HUB_SESSION")).toBeUndefined();
   });
 
   it("treats an empty cookie as missing", () => {
-    expect(cookieValue("TOKEN=", "TOKEN")).toBeUndefined();
-    expect(cookieValue(undefined, "TOKEN")).toBeUndefined();
+    expect(cookieValue("HUB_SESSION=", "HUB_SESSION")).toBeUndefined();
+    expect(cookieValue(undefined, "HUB_SESSION")).toBeUndefined();
   });
 });

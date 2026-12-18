@@ -19,6 +19,13 @@ export const ADMIN_PATH = "/admin";
 /** Where admins manage who can edit the Hub. */
 export const MEMBERS_PATH = "/admin/members";
 
+/** Where admins see every change to any record. */
+export const AUDIT_LOG_PATH = "/admin/audit";
+
+/** Where people sign in to edit, and sign out. Only there when sign-in is set. */
+export const SIGN_IN_PATH = "/sign-in";
+export const SIGN_OUT_PATH = "/sign-out";
+
 export interface Section {
   /** Shown in the service navigation and as the page heading. */
   readonly name: string;
@@ -135,7 +142,7 @@ export const TEST_ROUTES = {
 } as const;
 
 export const ERROR_PAGES = {
-  401: { title: "You need to sign in to make changes" },
+  401: { title: "You need to sign in" },
   403: { title: "You do not have permission to view this page" },
   404: { title: "Page not found" },
   500: { title: "Sorry, there is a problem with the service" },

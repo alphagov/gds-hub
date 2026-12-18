@@ -3,8 +3,11 @@ import express, { type Express, type Response } from "express";
 import helmet from "helmet";
 import type { Config } from "./config.js";
 import type { SyncTokenVerifier } from "./content-sync/sync-token.js";
-import type { EditorIdentityProvider } from "./editing/editor-identity.js";
+import { requireRole, type EditorIdentityProvider } from "./editing/editor-identity.js";
 import type { PreviewSigner } from "./editing/preview-signing.js";
+import type { Session } from "./editing/sign-in/session.js";
+import type { SignInProvider } from "./editing/sign-in/sign-in-provider.js";
+import type { AttemptLimiter } from "./lib/attempt-limiter.js";
 import type { Logger } from "./lib/logger.js";
 import { createRenderer } from "./lib/render.js";
 import { cspNonce } from "./middleware/csp-nonce.js";
@@ -20,6 +23,7 @@ import { contentRouter } from "./routes/content.js";
 import { editRouter } from "./routes/edit.js";
 import { healthRouter } from "./routes/health.js";
 import { searchRouter } from "./routes/search.js";
+import { signInRouter } from "./routes/sign-in.js";
 import { testOnlyRouter } from "./routes/test-only.js";
 import type { MemberAdminService } from "./services/admin/member-admin-service.js";
 import type { AuditService } from "./services/audit/audit-service.js";
@@ -60,6 +64,18 @@ export interface AppDependencies {
     previewSigner: PreviewSigner;
     /** Who can edit, managed by admins at /admin/members. Leave it out and /admin is page not found. */
     members?: MemberAdminService;
+    /** Every change, for admins at /admin/audit. Leave it out and those pages are page not found. */
+    audit?: Pick<AuditService, "recentChanges" | "entry">;
+    /**
+     * Sign-in in the browser, with EDIT_MODE=jwt. Leave it out and /sign-in
+     * is page not found, so the HUB_SESSION cookie has to be set some other way.
+     */
+    signIn?: {
+      provider: SignInProvider;
+      session: Session;
+      /** Send cookies over HTTPS only. */
+      secure: boolean;
+    };
   };
   /**
    * POST /internal/content-sync. Leave it out and the address is page not
@@ -69,6 +85,8 @@ export interface AppDependencies {
     /** Checks the Lambda's KMS-signed token. */
     verifier: SyncTokenVerifier;
     service: Pick<ContentSyncService, "accept">;
+    /** Counts failed tokens per caller. The route has its own default. */
+    limiter?: AttemptLimiter;
   };
 }
 
@@ -110,7 +128,14 @@ export function createApp({
   app.use(assetsRouter());
   app.use(healthRouter(config.version));
   if (contentSync !== undefined) {
-    app.use(contentSyncRouter(contentSync.verifier, contentSync.service));
+    // Called by the sync Lambda, which carries a token instead of a sign-in.
+    app.use(contentSyncRouter(contentSync.verifier, contentSync.service, contentSync.limiter));
+  }
+  if (editing?.signIn !== undefined) {
+    const { provider, session, secure } = editing.signIn;
+    app.use(signInRouter(renderer, provider, session, { secure }));
+    // Everyone signs in to read the Hub. The edit and admin routes still check the role they need.
+    app.use(requireRole(editing.identity, "viewer"));
   }
   app.use(catalogueRouter(renderer, catalogue, content, lastEdited));
   app.use(contentRouter(renderer, catalogue, content, lastEdited));
@@ -123,11 +148,14 @@ export function createApp({
         editing.service,
         editing.previewSigner,
         createPreviewService(catalogue, content, editing.service),
-        { canManageMembers: editing.members !== undefined },
+        {
+          canManageMembers: editing.members !== undefined,
+          canSignOut: editing.signIn !== undefined,
+        },
       ),
     );
     if (editing.members !== undefined) {
-      app.use(adminRouter(renderer, editing.identity, editing.members));
+      app.use(adminRouter(renderer, editing.identity, editing.members, editing.audit));
     }
   }
   if (config.nodeEnv === "test") {
@@ -136,7 +164,7 @@ export function createApp({
 
   app.use(notFoundHandler());
   app.use(redirectOnNotFound(redirects));
-  app.use(errorHandler(renderer));
+  app.use(errorHandler(renderer, { signIn: editing?.signIn !== undefined }));
 
   return app;
 }

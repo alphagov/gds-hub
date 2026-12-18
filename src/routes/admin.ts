@@ -4,8 +4,11 @@ import { requireRole, type EditorIdentityProvider } from "../editing/editor-iden
 import { HttpError, NoPermissionError } from "../lib/http-error.js";
 import type { Renderer } from "../lib/render.js";
 import {
+  auditPaths,
   memberPaths,
   memberSavedResultFrom,
+  presentAuditEntry,
+  presentAuditLog,
   presentChangeRole,
   presentMembers,
   presentRemoveMember,
@@ -16,19 +19,31 @@ import {
 import type { UserRecord } from "../repositories/index.js";
 import type { MemberAdminService, MemberResult } from "../services/admin/member-admin-service.js";
 import type { Actor } from "../services/audit/actor.js";
+import type { AuditService } from "../services/audit/audit-service.js";
 import { ADMIN_PATH } from "../site-map.js";
 
-// The admin pages: managing who can edit the Hub. Only admins reach them, and
-// every response is Cache-Control: no-store.
+// The admin pages: managing who can edit the Hub, and the audit log. Only
+// admins reach them, and every response is Cache-Control: no-store.
 
-// A member's id: a whole number that fits in a bigint column and in a JavaScript number.
-const MEMBER_ID = /^[1-9]\d{0,14}$/;
+// An id: a whole number that fits in a bigint column and in a JavaScript number.
+const ID = /^[1-9]\d{0,14}$/;
+// A page number small enough that its offset is still a safe whole number.
+const PAGE = /^[1-9]\d{0,5}$/;
+const AUDIT_PAGE_SIZE = 50;
 const FORM_BODY_LIMIT = "16kb";
 
 function idFrom(req: Request): number {
   const id: unknown = req.params.id;
-  if (typeof id !== "string" || !MEMBER_ID.test(id)) throw new HttpError(404);
+  if (typeof id !== "string" || !ID.test(id)) throw new HttpError(404);
   return Number(id);
+}
+
+/** The ?page= number. None is page 1; anything that isn't a page number is page not found. */
+function pageFrom(req: Request): number {
+  const page: unknown = req.query.page;
+  if (page === undefined) return 1;
+  if (typeof page !== "string" || !PAGE.test(page)) throw new HttpError(404);
+  return Number(page);
 }
 
 /** A form field as text. Anything else, such as a repeated field, is treated as blank. */
@@ -64,6 +79,7 @@ export function adminRouter(
   renderer: Renderer,
   identity: EditorIdentityProvider,
   members: MemberAdminService,
+  audit?: Pick<AuditService, "recentChanges" | "entry">,
 ): Router {
   const router = Router();
 
@@ -91,7 +107,12 @@ export function adminRouter(
     await renderer.render(
       res,
       "admin/members.njk",
-      presentMembers({ members: await members.list(), viewerEmail: actorOf(res).email, ...input }),
+      presentMembers({
+        members: await members.list(),
+        viewerEmail: actorOf(res).email,
+        hasAuditLog: audit !== undefined,
+        ...input,
+      }),
       status,
     );
   }
@@ -194,6 +215,35 @@ export function adminRouter(
       );
     }),
   );
+
+  if (audit !== undefined) {
+    router.get(
+      auditPaths.list,
+      route(async (req, res) => {
+        const page = pageFrom(req);
+        const entries = await audit.recentChanges({
+          limit: AUDIT_PAGE_SIZE + 1,
+          offset: (page - 1) * AUDIT_PAGE_SIZE,
+        });
+        // A page past the end is not found, rather than an empty list.
+        if (page > 1 && entries.length === 0) throw new HttpError(404);
+        await renderer.render(
+          res,
+          "admin/audit-log.njk",
+          presentAuditLog(entries, page, AUDIT_PAGE_SIZE),
+        );
+      }),
+    );
+
+    router.get(
+      `${auditPaths.list}/:id`,
+      route(async (req, res) => {
+        const entry = await audit.entry(idFrom(req));
+        if (entry === undefined) throw new HttpError(404);
+        await renderer.render(res, "admin/audit-entry.njk", presentAuditEntry(entry));
+      }),
+    );
+  }
 
   return router;
 }

@@ -21,7 +21,7 @@ import type {
   EditListViewModel,
   ErrorSummaryItem,
 } from "../view-models.js";
-import { EDIT_PATH, MEMBERS_PATH } from "../site-map.js";
+import { EDIT_PATH, MEMBERS_PATH, SIGN_OUT_PATH } from "../site-map.js";
 import { HOME_BREADCRUMB } from "./format.js";
 
 // Builds the view models for the editing pages. Every value is plain text for
@@ -76,13 +76,14 @@ function successMessage(entity: EditEntity, result: SavedResult | undefined): st
 }
 
 export function presentEditIndex(
-  options: { readonly manageMembers?: boolean } = {},
+  options: { readonly manageMembers?: boolean; readonly signOut?: boolean } = {},
 ): EditIndexViewModel {
   return {
     title: "Edit the Hub",
     breadcrumbs: [HOME_BREADCRUMB],
     description: "Choose the kind of record to add or change.",
     manageMembers: options.manageMembers === true ? MANAGE_MEMBERS_LINK : null,
+    signOutAction: options.signOut === true ? SIGN_OUT_PATH : null,
     items: EDIT_ENTITY_KEYS.map((key) => ({
       text: EDIT_ENTITIES[key].plural,
       href: editPaths.list(key),

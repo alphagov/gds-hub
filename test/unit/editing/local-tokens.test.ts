@@ -40,7 +40,7 @@ describe("local tokens", () => {
   it("pass the app's check with the settings printed for .env", () => {
     const keys = ensureLocalKeys(tempDir());
     const env = Object.fromEntries(
-      localEnvSettings(keys.publicKey).map((line) => {
+      localEnvSettings(keys.privateKey).map((line) => {
         const [name = "", ...rest] = line.split("=");
         return [name, rest.join("=").replace(/^"|"$/g, "")];
       }),
@@ -53,11 +53,16 @@ describe("local tokens", () => {
     if (config.editMode !== "jwt") throw new Error("expected jwt mode");
 
     const verifier = createJwtVerifier(config.jwt);
-    const token = localToken(keys.privateKey, { email: "eden.editor@example.com", name: "Eden" });
+    const now = Math.floor(Date.now() / 1000);
+    const token = localToken(keys.privateKey, {
+      email: "eden.editor@example.com",
+      name: "Eden",
+      now,
+    });
 
     expect(verifier.verify(token)).toEqual({
       ok: true,
-      claims: { email: "eden.editor@example.com", name: "Eden" },
+      claims: { email: "eden.editor@example.com", name: "Eden", authTime: now },
     });
   });
 

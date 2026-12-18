@@ -7,6 +7,11 @@
   {% else %}
     <p class="govuk-body">If you think you should be able to view this page, contact the team that runs the {{ layout.serviceName }}.</p>
   {% endif %}
+  {% if page.signOutAction %}
+    <p class="govuk-body">If you need to use a different account, sign out and sign in again.</p>
+    {% set action = page.signOutAction %}
+    {% include "partials/sign-out.njk" %}
+  {% endif %}
   <p class="govuk-body">
     <a class="govuk-link" href="{{ layout.homePath }}">Go to the {{ layout.serviceName }} home page</a>
   </p>

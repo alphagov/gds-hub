@@ -1,8 +1,10 @@
-import type { UserRecord, UserRole } from "../repositories/index.js";
+import type { AuditAction, AuditEntry, UserRecord, UserRole } from "../repositories/index.js";
 import { USER_ROLES } from "../repositories/index.js";
 import type { MemberProblem } from "../services/admin/member-admin-service.js";
-import { EDIT_PATH, MEMBERS_PATH } from "../site-map.js";
+import { AUDIT_LOG_PATH, EDIT_PATH, MEMBERS_PATH } from "../site-map.js";
 import type {
+  AuditEntryViewModel,
+  AuditLogViewModel,
   Breadcrumb,
   ChangeRoleViewModel,
   ErrorSummaryItem,
@@ -117,6 +119,8 @@ export interface MembersInput {
   readonly saved?: MemberSavedResult | undefined;
   readonly problems?: readonly ShownMemberProblem[];
   readonly submitted?: SubmittedMember;
+  /** Whether to link to the audit log. */
+  readonly hasAuditLog?: boolean;
 }
 
 export function presentMembers({
@@ -125,6 +129,7 @@ export function presentMembers({
   saved,
   problems = [],
   submitted = {},
+  hasAuditLog = false,
 }: MembersInput): MembersViewModel {
   const rows: MemberRowViewModel[] = members.map((member) => ({
     email: member.email,
@@ -168,6 +173,7 @@ export function presentMembers({
       ...errorFor(problems, "name"),
     },
     role: roleRadios(submitted.role ?? "editor", problems, "Role"),
+    auditLog: hasAuditLog ? { text: "View the audit log", href: AUDIT_LOG_PATH } : null,
   };
 }
 
@@ -202,5 +208,113 @@ export function presentRemoveMember(
     errors: problems.map((key) => PROBLEMS[key]),
     action: memberPaths.remove(member.id),
     cancel: { text: "Cancel", href: memberPaths.list },
+  };
+}
+
+// The audit log pages. Values come from the database's jsonb copies of each
+// record, so everything is turned into plain text for the templates to escape.
+
+export const auditPaths = {
+  list: AUDIT_LOG_PATH,
+  page: (page: number) => (page === 1 ? AUDIT_LOG_PATH : `${AUDIT_LOG_PATH}?page=${String(page)}`),
+  entry: (id: number) => `${AUDIT_LOG_PATH}/${String(id)}`,
+};
+
+const ACTION_LABELS: Readonly<Record<AuditAction, string>> = {
+  create: "Created",
+  update: "Changed",
+  delete: "Deleted",
+  publish: "Published",
+  unpublish: "Unpublished",
+};
+
+const WHEN = new Intl.DateTimeFormat("en-GB", {
+  dateStyle: "long",
+  timeStyle: "short",
+  timeZone: "Europe/London",
+});
+
+const AUDIT_LOG_BREADCRUMB: Breadcrumb = { text: "Audit log", href: AUDIT_LOG_PATH };
+
+/** "product_team_service" or "bodyMarkdown" as "Product team service" or "Body markdown". */
+function label(name: string): string {
+  const words = name
+    .replace(/([a-z\d])([A-Z])/g, "$1 $2")
+    .replaceAll("_", " ")
+    .toLowerCase();
+  return words.charAt(0).toUpperCase() + words.slice(1);
+}
+
+/** What people call the record: its title, name, email, slug or key, else its id. */
+function recordName(entry: AuditEntry): string {
+  const values = entry.after ?? entry.before ?? {};
+  const name = ["title", "name", "email", "slug", "key"]
+    .map((key) => values[key])
+    .find((value) => typeof value === "string" && value.trim() !== "");
+  return typeof name === "string" ? name : `#${String(entry.entityId)}`;
+}
+
+function recordOf(entry: AuditEntry): string {
+  return `${label(entry.entityType)}: ${recordName(entry)}`;
+}
+
+/** A stored value as text. Lists and objects are shown as JSON. */
+function valueText(value: unknown): string {
+  if (value === null || value === undefined || value === "") return "None";
+  if (typeof value === "string") return value;
+  if (typeof value === "number" || typeof value === "boolean") return String(value);
+  return JSON.stringify(value);
+}
+
+/**
+ * One page of the audit log. `entries` holds up to one more than a page, so
+ * the extra entry only says there is a next page.
+ */
+export function presentAuditLog(
+  entries: readonly AuditEntry[],
+  page: number,
+  pageSize: number,
+): AuditLogViewModel {
+  const hasNext = entries.length > pageSize;
+  return {
+    title: "Audit log",
+    breadcrumbs: [HOME_BREADCRUMB, EDIT_BREADCRUMB, MEMBERS_BREADCRUMB],
+    rows: entries.slice(0, pageSize).map((entry) => ({
+      when: WHEN.format(entry.createdAt),
+      record: recordOf(entry),
+      action: ACTION_LABELS[entry.action],
+      by: entry.actorName,
+      link: { text: "View change", href: auditPaths.entry(entry.id) },
+    })),
+    emptyText: "No changes have been recorded.",
+    pagination:
+      page > 1 || hasNext
+        ? {
+            items: [],
+            ...(page > 1 ? { previous: { href: auditPaths.page(page - 1) } } : {}),
+            ...(hasNext ? { next: { href: auditPaths.page(page + 1) } } : {}),
+          }
+        : null,
+  };
+}
+
+export function presentAuditEntry(entry: AuditEntry): AuditEntryViewModel {
+  const row = (key: string, text: string) => ({ key: { text: key }, value: { text } });
+  return {
+    title: recordOf(entry),
+    caption: ACTION_LABELS[entry.action],
+    breadcrumbs: [HOME_BREADCRUMB, EDIT_BREADCRUMB, MEMBERS_BREADCRUMB, AUDIT_LOG_BREADCRUMB],
+    summary: [
+      row("When", WHEN.format(entry.createdAt)),
+      row("By", entry.actorName),
+      row("Email or system", entry.actorSubject),
+      row("Summary", entry.changeSummary ?? "None"),
+    ],
+    fields: entry.changedFields.map((field) => [
+      label(field),
+      entry.before === null ? "None" : valueText(entry.before[field]),
+      entry.after === null ? "None" : valueText(entry.after[field]),
+    ]),
+    back: { text: "Back to the audit log", href: AUDIT_LOG_PATH },
   };
 }
