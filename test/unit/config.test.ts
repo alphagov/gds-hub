@@ -397,3 +397,60 @@ describe("checking the sign-in token", () => {
     });
   });
 });
+
+describe("content sync settings", () => {
+  const syncPublicKey = generateKeyPairSync("ec", { namedCurve: "P-256" })
+    .publicKey.export({ type: "spki", format: "pem" })
+    .toString();
+  const syncEnv = {
+    ...validEnv,
+    CONTENT_SYNC_ENVIRONMENT: "development",
+    CONTENT_SYNC_BUCKET: "example-upload-bucket",
+    CONTENT_SYNC_PUBLIC_KEY: syncPublicKey,
+    CONTENT_SYNC_KEY_ID: "example-key-id",
+    CONTENT_SYNC_ISSUER: "example-issuer",
+    CONTENT_SYNC_AUDIENCE: "example-audience",
+  };
+
+  it("leaves the content sync off when none is given", () => {
+    expect(loadConfig(validEnv).contentSync).toBeUndefined();
+  });
+
+  it("reads every setting when all are given", () => {
+    expect(loadConfig(syncEnv).contentSync).toEqual({
+      environment: "development",
+      bucket: "example-upload-bucket",
+      publicKey: syncPublicKey,
+      keyId: "example-key-id",
+      issuer: "example-issuer",
+      audience: "example-audience",
+    });
+  });
+
+  it("refuses to start with only some of them", () => {
+    const partial = { ...syncEnv, CONTENT_SYNC_ISSUER: "", CONTENT_SYNC_AUDIENCE: "" };
+    const error = captureError(() => loadConfig(partial));
+    expect(error).toBeInstanceOf(ConfigError);
+    expect((error as ConfigError).issues).toEqual([
+      "CONTENT_SYNC_ISSUER: needed when any CONTENT_SYNC_ setting is given",
+      "CONTENT_SYNC_AUDIENCE: needed when any CONTENT_SYNC_ setting is given",
+    ]);
+  });
+
+  it("refuses a key that isn't a P-256 public key, without showing it", () => {
+    const rsa = generateKeyPairSync("rsa", { modulusLength: 2048 })
+      .publicKey.export({ type: "spki", format: "pem" })
+      .toString();
+    const error = captureError(() => loadConfig({ ...syncEnv, CONTENT_SYNC_PUBLIC_KEY: rsa }));
+    expect((error as ConfigError).issues).toEqual([
+      "CONTENT_SYNC_PUBLIC_KEY: must be an elliptic curve public key on P-256",
+    ]);
+  });
+
+  it("refuses an environment it doesn't know", () => {
+    const error = captureError(() =>
+      loadConfig({ ...syncEnv, CONTENT_SYNC_ENVIRONMENT: "staging" }),
+    );
+    expect((error as ConfigError).issues[0]).toMatch(/^CONTENT_SYNC_ENVIRONMENT:/);
+  });
+});

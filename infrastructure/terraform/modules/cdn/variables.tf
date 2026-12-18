@@ -38,3 +38,16 @@ variable "price_class" {
   type        = string
   default     = "PriceClass_100"
 }
+
+variable "serve_content_assets" {
+  description = "Serve content images from the content assets bucket at /content-assets/*. The bucket and its policy are in the infrastructure repository."
+  type        = bool
+  default     = false
+}
+
+variable "content_assets_bucket_domain" {
+  description = "The content assets bucket's regional domain name, published by the infrastructure repository. Needed when serve_content_assets is true."
+  type        = string
+  default     = null
+  sensitive   = true
+}

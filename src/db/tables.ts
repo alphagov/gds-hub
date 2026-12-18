@@ -7,6 +7,8 @@ import {
   businessUnits,
   capabilities,
   capabilityTools,
+  contentSyncRuns,
+  contentSyncSeenJtis,
   contracts,
   instanceCapabilities,
   instances,
@@ -44,12 +46,20 @@ export const APP_TABLES: readonly PgTable[] = [
   auditLog,
 ];
 
+/**
+ * Tables that record what the content sync did, rather than content. They
+ * aren't audited and aren't in APP_TABLES, so the seed and db:reset don't
+ * treat their rows as data.
+ */
+export const OPERATIONAL_TABLES: readonly PgTable[] = [contentSyncRuns, contentSyncSeenJtis];
+
 /** Views the app's migrations create (drizzle/0001_search.sql). */
 export const APP_VIEW_NAMES: readonly string[] = ["search_index"];
 
 /** Tables and views the app's migrations create, by name. */
 export const APP_RELATION_NAMES: ReadonlySet<string> = new Set([
   ...APP_TABLES.map((table) => getTableName(table)),
+  ...OPERATIONAL_TABLES.map((table) => getTableName(table)),
   ...APP_VIEW_NAMES,
 ]);
 
