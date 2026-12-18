@@ -18,7 +18,6 @@ import type {
   ToolViewModel,
   VendorViewModel,
 } from "../view-models.js";
-import { contentsNavigation, type NavigationGroups } from "./contents.js";
 import {
   attributeLabel,
   dateRange,
@@ -101,31 +100,26 @@ function teamWithUnits(team: ProductTeamServiceWithUnits): LinkItem {
   );
 }
 
-export function presentTools(
-  tools: readonly ToolRecord[],
-  groups: NavigationGroups,
-): ToolsViewModel {
+export function presentTools(tools: readonly ToolRecord[]): ToolsViewModel {
   const { name, description } = SECTIONS.tools;
   return {
     title: name,
     description,
     section: "tools",
     breadcrumbs: [HOME_BREADCRUMB],
-    contents: contentsNavigation(groups),
     items: tools.map((tool) =>
       linkItem(tool.name, CATALOGUE_PATHS.tool(tool.slug), tool.description),
     ),
   };
 }
 
-export function presentTool(detail: ToolDetail, groups: NavigationGroups): ToolViewModel {
+export function presentTool(detail: ToolDetail): ToolViewModel {
   const { tool, vendor } = detail;
   return {
     title: tool.name,
     caption: toolTypeLabel(tool.engineeringOrBusinessTool),
     section: "tools",
     breadcrumbs: [HOME_BREADCRUMB, sectionBreadcrumb("tools")],
-    contents: contentsNavigation(groups),
     description: paragraphs(tool.description),
     vendor: vendor === null ? null : linkItem(vendor.name, CATALOGUE_PATHS.vendor(vendor.slug)),
     suppliers: joinNames(detail.suppliers.map((supplier) => supplier.name)),
@@ -140,10 +134,7 @@ export function presentTool(detail: ToolDetail, groups: NavigationGroups): ToolV
   };
 }
 
-export function presentInstance(
-  detail: InstanceDetail,
-  groups: NavigationGroups,
-): InstanceViewModel {
+export function presentInstance(detail: InstanceDetail): InstanceViewModel {
   const { instance, tool } = detail;
   const toolLink = linkItem(tool.name, CATALOGUE_PATHS.tool(tool.slug));
   return {
@@ -151,7 +142,6 @@ export function presentInstance(
     caption: tool.name,
     section: "tools",
     breadcrumbs: [HOME_BREADCRUMB, sectionBreadcrumb("tools"), toolLink],
-    contents: contentsNavigation(groups),
     tool: toolLink,
     access: instanceAccess(instance, { linkToInstance: false }),
     rows: textRows([
@@ -187,14 +177,13 @@ export function presentInstance(
   };
 }
 
-export function presentVendor(detail: VendorDetail, groups: NavigationGroups): VendorViewModel {
+export function presentVendor(detail: VendorDetail): VendorViewModel {
   const { vendor } = detail;
   return {
     title: vendor.name,
     caption: "Vendor",
     section: "tools",
     breadcrumbs: [HOME_BREADCRUMB, sectionBreadcrumb("tools")],
-    contents: contentsNavigation(groups),
     description: paragraphs(vendor.description),
     website: websiteLink(vendor.url),
     rows: textRows([

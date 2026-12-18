@@ -1,7 +1,6 @@
 import { Router, type Request } from "express";
 import type { Renderer } from "../lib/render.js";
 import { presentCapabilities, presentCapability, presentHome } from "../presenters/capabilities.js";
-import type { NavigationGroups } from "../presenters/contents.js";
 import {
   presentBusinessUnit,
   presentProductTeamService,
@@ -38,21 +37,20 @@ export function catalogueRouter(
   function detail<D, V extends PageViewModel>(
     param: "slug" | "key",
     find: (identifier: string) => Promise<D | undefined>,
-    present: (found: D, groups: NavigationGroups) => V,
+    present: (found: D) => V,
     lastEditedType?: SluggedEntityType,
   ): (req: Request) => Promise<V | undefined> {
     return async (req) => {
       const identifier = identifierFrom(req, param);
       if (identifier === undefined) return undefined;
-      const [found, groups, edited] = await Promise.all([
+      const [found, edited] = await Promise.all([
         find(identifier),
-        catalogue.capabilityGroups(),
         lastEditedType === undefined
           ? undefined
           : lastEditedOf(lastEdited, lastEditedType, identifier),
       ]);
       if (found === undefined) return undefined;
-      return withLastEdited(present(found, groups), edited);
+      return withLastEdited(present(found), edited);
     };
   }
 
@@ -79,10 +77,7 @@ export function catalogueRouter(
 
   router.get(
     SECTIONS.tools.path,
-    page(renderer, "pages/tools.njk", async () => {
-      const [tools, groups] = await Promise.all([catalogue.tools(), catalogue.capabilityGroups()]);
-      return presentTools(tools, groups);
-    }),
+    page(renderer, "pages/tools.njk", async () => presentTools(await catalogue.tools())),
   );
 
   router.get(
@@ -114,13 +109,9 @@ export function catalogueRouter(
 
   router.get(
     SECTIONS.services.path,
-    page(renderer, "pages/services.njk", async () => {
-      const [directory, groups] = await Promise.all([
-        catalogue.serviceDirectory(),
-        catalogue.capabilityGroups(),
-      ]);
-      return presentServices(directory, groups);
-    }),
+    page(renderer, "pages/services.njk", async () =>
+      presentServices(await catalogue.serviceDirectory()),
+    ),
   );
 
   router.get(
@@ -128,14 +119,13 @@ export function catalogueRouter(
     page(renderer, "pages/product-team-service.njk", async (req) => {
       const slug = identifierFrom(req, "slug");
       if (slug === undefined) return undefined;
-      const [found, groups, edited] = await Promise.all([
+      const [found, edited] = await Promise.all([
         catalogue.productTeamService(slug),
-        catalogue.capabilityGroups(),
         lastEditedOf(lastEdited, "product_team_service", slug),
       ]);
       if (found === undefined) return undefined;
       const guides = await content.serviceGuides(found.productTeamService.id);
-      return withLastEdited(presentProductTeamService(found, groups, guides), edited);
+      return withLastEdited(presentProductTeamService(found, guides), edited);
     }),
   );
 

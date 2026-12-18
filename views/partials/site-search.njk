@@ -1,0 +1,33 @@
+{#
+  The search box shown on every page (see layouts/base.njk), a plain GET to the
+  search page so it works without JavaScript. Pages can set searchButtonClasses
+  to restyle its button, as the home page does inside its hero. With
+  searchVariant set to "sidebar" the button is a magnifier icon.
+#}
+{% from "govuk/components/button/macro.njk" import govukButton %}
+{% from "govuk/components/input/macro.njk" import govukInput %}
+{% set searchError = page.search.error if page.search else null %}
+<form class="app-site-search{{ ' app-site-search--sidebar' if searchVariant == 'sidebar' }}" action="{{ layout.search.path }}" method="get" role="search" novalidate
+      data-app-search data-app-min-length="{{ layout.search.minLength }}"
+      data-app-error-message="{{ layout.search.tooShortMessage }}">
+  <div class="app-site-search__row">
+    {{ govukInput({
+      id: "site-search",
+      name: "q",
+      type: "search",
+      value: page.search.query if page.search else "",
+      autocomplete: "off",
+      spellcheck: false,
+      label: { text: "Search the GDS Hub", classes: "govuk-visually-hidden" },
+      errorMessage: { text: searchError } if searchError else undefined,
+      formGroup: { classes: "app-site-search__field govuk-!-margin-bottom-0" },
+      classes: "app-site-search__input"
+    }) }}
+    {% if searchVariant == "sidebar" %}
+      {% set searchIcon %}<svg class="app-site-search__icon" width="20" height="20" viewBox="0 0 20 20" aria-hidden="true" focusable="false"><circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" stroke-width="2"/><line x1="12.5" y1="12.5" x2="18" y2="18" stroke="currentColor" stroke-width="2"/></svg><span class="govuk-visually-hidden">Search</span>{% endset %}
+      {{ govukButton({ html: searchIcon, classes: "govuk-!-margin-bottom-0 app-site-search__icon-button" }) }}
+    {% else %}
+      {{ govukButton({ text: "Search", classes: "govuk-!-margin-bottom-0 " + (searchButtonClasses or "") }) }}
+    {% endif %}
+  </div>
+</form>

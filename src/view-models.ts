@@ -28,15 +28,30 @@ export interface ContentsItem {
 }
 
 export interface ContentsGroup {
-  readonly name: string;
+  /** The group's heading, or null when the section's items aren't grouped. */
+  readonly name: string | null;
   readonly items: readonly ContentsItem[];
 }
 
-/** The left-hand contents: capability groups and their capabilities. */
+/**
+ * One section in the left-hand contents. Only the section the page belongs to
+ * has groups, so it is the one that is open; the others are a link.
+ */
+export interface ContentsSection {
+  readonly name: string;
+  readonly href: string;
+  /** The page is this section's own page: sets aria-current="page". */
+  readonly current: boolean;
+  /** The page belongs to this section, so its groups are listed. */
+  readonly open: boolean;
+  readonly groups: readonly ContentsGroup[];
+}
+
+/** The left-hand contents: the site's sections, with the current section's pages listed. */
 export interface ContentsViewModel {
   /** The navigation's accessible name, and the toggle's text on small screens. */
   readonly label: string;
-  readonly groups: readonly ContentsGroup[];
+  readonly sections: readonly ContentsSection[];
 }
 
 /** Fields every page has. Read by layouts/base.njk. */

@@ -39,33 +39,104 @@ function navigationLink(html: string, href: string): string {
   return new RegExp(`<a[^>]*href="${href}"[^>]*>`).exec(navigation)?.[0] ?? "";
 }
 
+/** Each page, with a link that its own section's contents lists. */
 const PAGES = [
-  { name: "home", path: HOME_PATH, heading: "GDS Hub" },
-  { name: "capabilities", path: SECTIONS.capabilities.path, heading: "Capabilities" },
-  { name: "capability", path: "/capabilities/map-making", heading: "Map making" },
-  { name: "tools", path: SECTIONS.tools.path, heading: "Tools" },
-  { name: "tool", path: "/tools/atlas-maker", heading: "Atlas Maker" },
-  { name: "instance", path: "/instances/atlas-maker-main", heading: "Atlas Maker main workspace" },
-  { name: "vendor", path: "/vendors/compass-co", heading: "Compass Co" },
-  { name: "services", path: SECTIONS.services.path, heading: "Services" },
-  { name: "product, team or service", path: "/services/mapping-team", heading: "Mapping Team" },
-  { name: "business unit", path: "/business-units/exploration", heading: "Exploration" },
-  { name: "policies placeholder", path: SECTIONS.policies.path, heading: "Policies" },
+  {
+    name: "capabilities",
+    path: SECTIONS.capabilities.path,
+    heading: "Capabilities",
+    listed: "/capabilities/map-making",
+  },
+  {
+    name: "capability",
+    path: "/capabilities/map-making",
+    heading: "Map making",
+    listed: "/capabilities/map-making",
+  },
+  { name: "tools", path: SECTIONS.tools.path, heading: "Tools", listed: "/tools/atlas-maker" },
+  {
+    name: "tool",
+    path: "/tools/atlas-maker",
+    heading: "Atlas Maker",
+    listed: "/tools/atlas-maker",
+  },
+  {
+    name: "instance",
+    path: "/instances/atlas-maker-main",
+    heading: "Atlas Maker main workspace",
+    listed: "/tools/atlas-maker",
+  },
+  {
+    name: "vendor",
+    path: "/vendors/compass-co",
+    heading: "Compass Co",
+    listed: "/tools/atlas-maker",
+  },
+  {
+    name: "services",
+    path: SECTIONS.services.path,
+    heading: "Services",
+    listed: "/services/mapping-team",
+  },
+  {
+    name: "product, team or service",
+    path: "/services/mapping-team",
+    heading: "Mapping Team",
+    listed: "/services/mapping-team",
+  },
+  {
+    name: "business unit",
+    path: "/business-units/exploration",
+    heading: "Exploration",
+    listed: "/services/mapping-team",
+  },
+  {
+    name: "policies placeholder",
+    path: SECTIONS.policies.path,
+    heading: "Policies",
+    listed: "/policies/cake-rules",
+  },
 ] as const;
 
 describe("catalogue pages", () => {
-  it.each(PAGES)("renders the $name page with the contents", async ({ path, heading }) => {
+  it.each(PAGES)("renders the $name page with the contents", async ({ path, heading, listed }) => {
     const response = await get(path);
     const html = await response.text();
 
     expect(response.status).toBe(200);
     expect(headingOf(html)).toBe(heading);
     expect(html).toContain('<nav class="app-contents" aria-label="Contents">');
+    expect(html).toContain(`href="${listed}"`);
+  });
+
+  it("renders the home page with the capabilities as cards and no contents", async () => {
+    const response = await get(HOME_PATH);
+    const html = await response.text();
+
+    expect(response.status).toBe(200);
+    expect(headingOf(html)).toBe("GDS Hub");
+    expect(html).not.toContain('class="app-contents"');
+    expect(html).toContain('class="app-hero"');
+    expect(html).toContain('class="app-card"');
     expect(html).toContain('href="/capabilities/map-making"');
+    expect(html.match(/role="search"/g)).toHaveLength(1);
+  });
+
+  it("lists every section's pages, with only the section the page belongs to open", async () => {
+    const html = await (await get(SECTIONS.tools.path)).text();
+    const contents =
+      html.split('class="app-contents__full"')[1]?.split("app-contents__collapsible")[0] ?? "";
+
+    expect(contents).toContain('href="/tools/atlas-maker"');
+    expect(contents).toContain('href="/capabilities/map-making"');
+    expect(contents.match(/<details class="app-contents__details" open>/g)).toHaveLength(1);
+    expect(contents).toMatch(
+      /<details class="app-contents__details" open>\s*<summary[^>]*>\s*<span[^>]*>Tools</,
+    );
   });
 
   it("does not list hidden capabilities in the contents", async () => {
-    const html = await (await get(HOME_PATH)).text();
+    const html = await (await get(SECTIONS.capabilities.path)).text();
 
     expect(html).not.toContain("Secret passages");
   });

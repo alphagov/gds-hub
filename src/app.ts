@@ -13,6 +13,7 @@ import { errorHandler, notFoundHandler } from "./middleware/error-handler.js";
 import { redirectOnNotFound } from "./middleware/redirect-on-not-found.js";
 import { requestId } from "./middleware/request-id.js";
 import { requestLogger } from "./middleware/request-logger.js";
+import { presentContents } from "./presenters/contents.js";
 import { adminRouter } from "./routes/admin.js";
 import { assetsRouter } from "./routes/assets.js";
 import { catalogueRouter } from "./routes/catalogue.js";
@@ -28,6 +29,7 @@ import type { CatalogueService } from "./services/catalogue/catalogue-service.js
 import type { EditService } from "./services/editing/edit-service.js";
 import { createPreviewService } from "./services/editing/preview-service.js";
 import type { ContentService } from "./services/content/content-service.js";
+import { createNavigationService } from "./services/navigation/navigation-service.js";
 import type { SearchService } from "./services/search/search-service.js";
 import type { RedirectService } from "./services/redirects/redirect-service.js";
 
@@ -87,7 +89,15 @@ export function createApp({
   editing,
 }: AppDependencies): Express {
   const app = express();
-  const renderer = createRenderer({ noCache: config.nodeEnv === "development" });
+  // The contents is on every page, so production reuses one read for a few seconds.
+  const navigation = createNavigationService(catalogue, content, {
+    cacheMs: config.nodeEnv === "production" ? 15_000 : 0,
+  });
+  const renderer = createRenderer({
+    noCache: config.nodeEnv === "development",
+    contents: async (section, requestPath) =>
+      presentContents(await navigation.load(), section, requestPath),
+  });
 
   app.disable("x-powered-by");
   // A hop count, never `true`, so a client can't choose its own address with a forged header.
@@ -118,7 +128,7 @@ export function createApp({
     app.use(requireRole(editing.identity, "viewer"));
   }
   app.use(catalogueRouter(renderer, catalogue, content, lastEdited));
-  app.use(contentRouter(renderer, catalogue, content, lastEdited));
+  app.use(contentRouter(renderer, content, lastEdited));
   app.use(searchRouter(renderer, search));
   if (editing !== undefined) {
     app.use(

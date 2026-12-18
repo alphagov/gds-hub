@@ -15,7 +15,6 @@ import type {
 } from "../view-models.js";
 import { instanceLink } from "./capabilities.js";
 import { presentServiceGuides } from "./pages.js";
-import { contentsNavigation, type NavigationGroups } from "./contents.js";
 import {
   capitalise,
   emailLink,
@@ -51,10 +50,7 @@ function slackChannelLink(url: string | null, name: string | null): LinkItem | n
   return { text: channel === "" ? href : `#${channel}`, href };
 }
 
-export function presentServices(
-  directory: ServiceDirectory,
-  groups: NavigationGroups,
-): ServicesViewModel {
+export function presentServices(directory: ServiceDirectory): ServicesViewModel {
   const { name, description } = SECTIONS.services;
   const unitGroups: ServiceGroupViewModel[] = directory.businessUnits
     .filter((unit) => unit.productTeamServices.length > 0)
@@ -78,14 +74,12 @@ export function presentServices(
     description,
     section: "services",
     breadcrumbs: [HOME_BREADCRUMB],
-    contents: contentsNavigation(groups),
     groups: [...unitGroups, ...unassigned],
   };
 }
 
 export function presentProductTeamService(
   detail: ProductTeamServiceDetail,
-  groups: NavigationGroups,
   guides: readonly PageRecord[] = [],
 ): ProductTeamServiceViewModel {
   const { productTeamService: team } = detail;
@@ -95,7 +89,6 @@ export function presentProductTeamService(
     caption: null,
     section: "services",
     breadcrumbs: [HOME_BREADCRUMB, sectionBreadcrumb("services")],
-    contents: contentsNavigation(groups),
     purpose: capitalise(team.purpose),
     businessUnits: detail.businessUnits.map((unit) =>
       linkItem(unit.name, CATALOGUE_PATHS.businessUnit(unit.key)),
@@ -126,10 +119,7 @@ export function presentProductTeamService(
   };
 }
 
-export function presentBusinessUnit(
-  detail: BusinessUnitDetail,
-  groups: NavigationGroups,
-): BusinessUnitViewModel {
+export function presentBusinessUnit(detail: BusinessUnitDetail): BusinessUnitViewModel {
   const { businessUnit: unit, parent } = detail;
   const parentLink =
     parent === null ? null : linkItem(parent.name, CATALOGUE_PATHS.businessUnit(parent.key));
@@ -142,7 +132,6 @@ export function presentBusinessUnit(
       sectionBreadcrumb("services"),
       ...(parentLink === null ? [] : [parentLink]),
     ],
-    contents: contentsNavigation(groups),
     description: paragraphs(unit.description),
     parent: parentLink,
     website: websiteLink(unit.url),

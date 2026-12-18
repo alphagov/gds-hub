@@ -47,22 +47,22 @@ export function presentPreview(data: PreviewData, preview: PreviewViewModel): Pr
     case "vendors":
       return {
         template: "pages/vendor.njk",
-        page: { ...presentVendor(data.detail, data.groups), preview },
+        page: { ...presentVendor(data.detail), preview },
       };
     case "tools":
       return {
         template: "pages/tool.njk",
-        page: { ...presentTool(data.detail, data.groups), preview },
+        page: { ...presentTool(data.detail), preview },
       };
     case "instances":
       return {
         template: "pages/instance.njk",
-        page: { ...presentInstance(data.detail, data.groups), preview },
+        page: { ...presentInstance(data.detail), preview },
       };
     case "services":
       return {
         template: "pages/product-team-service.njk",
-        page: { ...presentProductTeamService(data.detail, data.groups, data.guides), preview },
+        page: { ...presentProductTeamService(data.detail, data.guides), preview },
       };
   }
 }

@@ -36,6 +36,11 @@ async function get(
   return fetch(`${running.baseUrl}${path}`, { redirect: "manual" });
 }
 
+/** The page's own content, without the contents beside it, which lists pages from every section. */
+function pageContentOf(html: string): string {
+  return html.split('<div class="app-layout__main">')[1] ?? "";
+}
+
 function headingOf(html: string): string | undefined {
   return /<h1[^>]*>([\s\S]*?)<\/h1>/.exec(html)?.[1]?.trim();
 }
@@ -57,9 +62,9 @@ describe("the policies listing", () => {
   it("does not list guidance or other kinds of page", async () => {
     const html = await (await get(SECTIONS.policies.path)).text();
 
-    expect(html).not.toContain("Choosing a pen");
-    expect(html).not.toContain("Mapping quickstart");
-    expect(html).not.toContain("About us");
+    expect(pageContentOf(html)).not.toContain("Choosing a pen");
+    expect(pageContentOf(html)).not.toContain("Mapping quickstart");
+    expect(pageContentOf(html)).not.toContain("About us");
   });
 
   it("says so when there are no policies", async () => {
@@ -89,8 +94,8 @@ describe("the guidance listing", () => {
     expect(headingOf(html)).toBe("Guidance");
     expect(html).toContain('href="/guidance/choosing-a-pen"');
     expect(html).toContain('href="/guidance/mapping-quickstart"');
-    expect(html).not.toContain("Device rules");
-    expect(html).not.toContain("About us");
+    expect(pageContentOf(html)).not.toContain("Device rules");
+    expect(pageContentOf(html)).not.toContain("About us");
   });
 });
 
@@ -296,8 +301,8 @@ describe("a service page's guidance", () => {
     const html = await (await get("/services/mapping-team", content)).text();
 
     expect(html).toContain("Mapping quickstart");
-    expect(html).not.toContain("Other team guide");
-    expect(html).not.toContain("Team policy");
+    expect(pageContentOf(html)).not.toContain("Other team guide");
+    expect(pageContentOf(html)).not.toContain("Team policy");
   });
 
   it("leaves out the Guidance section when the team has no guides", async () => {

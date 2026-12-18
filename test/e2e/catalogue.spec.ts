@@ -10,9 +10,9 @@ function mainHeading(page: Page): Locator {
   return page.getByRole("heading", { level: 1 });
 }
 
-/** The page's own content, beside the left-hand contents. */
+/** The page's own content, beside the left-hand contents if the page has one. */
 function pageContent(page: Page): Locator {
-  return page.getByRole("main").locator(".govuk-grid-column-three-quarters-from-desktop");
+  return page.getByRole("main").locator(".app-layout__main");
 }
 
 function contents(page: Page): Locator {
@@ -57,8 +57,8 @@ test("you can find how to get access to a tool from the home page in three click
   await expect(instructions).toBeVisible();
 });
 
-test("you can reach a capability from the contents on any page", async ({ page }) => {
-  await page.goto(SECTIONS.tools.path);
+test("you can reach a capability from the contents on the capabilities pages", async ({ page }) => {
+  await page.goto(SECTIONS.capabilities.path);
 
   await contents(page).getByRole("link", { name: "Dependency scanning" }).click();
 
@@ -71,9 +71,18 @@ test("you can reach a capability from the contents on any page", async ({ page }
 });
 
 test("the contents lists capabilities by group in their set order", async ({ page }) => {
-  await page.goto(HOME_PATH);
+  await page.goto(SECTIONS.capabilities.path);
 
+  await expect(contents(page).locator(".app-contents__summary:visible")).toHaveText([
+    "Tools",
+    "Capabilities",
+    "Services",
+    "Policies",
+    "Guidance",
+  ]);
+  // Only the open section's pages are visible, so only they are links to a reader.
   await expect(contents(page).getByRole("link")).toHaveText([
+    "All capabilities",
     "Continuous integration",
     "Dependency scanning",
     "Incident alerting",
@@ -211,7 +220,9 @@ test.describe("on a large screen", () => {
   test("the contents is always shown", async ({ page }) => {
     await page.goto("/tools/pipeline-pilot");
 
-    await expect(contents(page).getByRole("link", { name: "Team messaging" })).toBeVisible();
+    await expect(
+      contents(page).getByRole("link", { name: "Pipeline Pilot", exact: true }),
+    ).toBeVisible();
     await expect(detailsSummary(contents(page), "Contents")).toBeHidden();
   });
 });
@@ -221,7 +232,7 @@ test.describe("on a small screen", () => {
 
   test("you can open and close the contents", async ({ page }) => {
     await page.goto("/tools/pipeline-pilot");
-    const link: Locator = contents(page).getByRole("link", { name: "Team messaging" });
+    const link: Locator = contents(page).getByRole("link", { name: "Pipeline Pilot", exact: true });
     const toggle: Locator = detailsSummary(contents(page), "Contents");
 
     await expect(link).toBeHidden();
