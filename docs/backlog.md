@@ -59,7 +59,7 @@ Ideas raised during phases that are out of scope for the phase that found them.
 - Cache the image build's Docker layers in CodeBuild (local or ECR cache), so a deploy that changes only `src` doesn't reinstall dependencies. The cache setting is on the CodeBuild project, in the infrastructure repository (Phase 14).
 - PR 2 for sign-in: the secrets, settings and switch from test mode to `EDIT_MODE=jwt`, as listed under "Going live" in `docs/editing.md`, then `grant-admin` for the first admin.
 - Sign in with Google for read pages too, so the app doesn't rely on the WAF IP allow-list alone.
-- CloudFront caching: send `/edit*`, `/admin*`, `/sign-in*`, `/sign-out` and `/search` to the app uncached, with all cookies and query strings forwarded. Serve every other path from the cache with no cookies in the cache key, so `HUB_SESSION` never reaches a cached page. Read pages then show "Last edited by" and new content only after the cache is cleared or expires (Phase 12).
+- CloudFront caching of read pages: every page now needs sign-in, so a shared cache would serve pages without the check. Only cache read pages if CloudFront can check the `HUB_SESSION` cookie itself (Phase 12).
 - Let two sign-ins run at once (for example in two tabs) by keeping one pending sign-in per state value, instead of one `SIGN_IN` cookie.
 - Keep what an editor typed when a save is refused because their session has ended (for example, sign in again and come back to the form with the values).
 - Consider replacing the hand-written RS256 code in `src/editing/jwt-verifier.ts` and `jwt-signer.ts` with `jose`, now that it is a dependency.

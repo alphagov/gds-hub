@@ -32,18 +32,18 @@ docker compose up -d db
 - Use official govuk-frontend macros only. Every page must pass axe WCAG 2.2 AA.
 - Pages must work with JavaScript disabled.
 - Markdown is rendered via src/lib/markdown.ts (sanitised). Never output unsanitised HTML.
-- /edit/*, preview and /search responses are Cache-Control: no-store. Never include the HUB_SESSION cookie in the cache key for read pages.
+- /edit/*, preview and /search responses are Cache-Control: no-store. Every page except static files needs sign-in, so CloudFront must not serve pages from its cache.
 - Never store passwords, tokens or credentials in the database.
 - Secrets come from env vars (Secrets Manager in AWS). Never commit secrets.
 - Two-step schema changes: a migration must work with the code that is still running, because old and new versions overlap during a deploy. To drop or rename a column, release code that stops using it first, then remove it in a later migration.
 
 ## Identity (MVP)
 
-- Viewing is open to anyone inside the WAF IP allow-list. The app doesn't ask readers to sign in (in docs/backlog.md).
+- With sign-in set up, everyone signs in to read the Hub, as well as to edit. Only static files (/assets and public/), /health, /sign-in and /sign-out are open. Without sign-in settings (test mode), reading is open to anyone inside the WAF IP allow-list.
 - Sign-in is OIDC in the app, not Lambda@Edge. Do not add Lambda@Edge sign-in code.
-- Editing: the app signs people in with Google (OIDC, authorization code flow with PKCE, state and nonce; src/editing/sign-in). It checks Google's ID token with `jose` against Google's published keys (signature, iss, aud, exp, nonce), and only accepts a verified email whose domain, and Google `hd` claim, is in `SIGN_IN_ALLOWED_DOMAINS`. It then sets its own `HUB_SESSION` cookie holding an RS256 JWT with the email and name, signed with `EDIT_JWT_PRIVATE_KEY`. With `EDIT_MODE=jwt`, every /edit/* and /admin/* route verifies it and refuses requests with no token or email (401).
+- Editing: the app signs people in with Google (OIDC, authorization code flow with PKCE, state and nonce; src/editing/sign-in). It checks Google's ID token with `jose` against Google's published keys (signature, iss, aud, exp, nonce), and only accepts a verified email whose domain, and Google `hd` claim, is in `SIGN_IN_ALLOWED_DOMAINS`. It then sets its own `HUB_SESSION` cookie holding an RS256 JWT with the email and name, signed with `EDIT_JWT_PRIVATE_KEY`. Every request after sign-in is set up verifies it. A GET with no valid token is sent to sign in; anything else is refused (401).
 - Routes only use the `SignInProvider` interface. Another OIDC provider is a change of settings; a provider that isn't OIDC is a new implementation of that interface.
-- A session ends after 2 hours with no /edit or /admin request, and always 8 hours after sign-in. Sign-out clears the cookie but doesn't revoke it on the server; removing someone in /admin/members stops them on their next request.
+- A session ends 8 hours after sign-in. Editors and admins must sign in again 3 hours after sign-in (src/editing/jwt-identity.ts). Sign-out clears the cookie but doesn't revoke it on the server; removing someone in /admin/members stops them on their next request.
 - The session cookie is `HUB_SESSION`, never `TOKEN`, so it can't clash with the old Hub's Lambda@Edge cookie.
 - The app checks the OIDC provider's settings (discovery document) when it starts and logs an error if they are wrong. It keeps serving read pages.
 - Never trust a JWT without verifying it. Check the signature and exp, iss and aud before reading the email; reject anything that fails. Never just decode it. Verification must not rely on the load balancer being unreachable directly.

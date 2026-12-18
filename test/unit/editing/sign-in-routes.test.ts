@@ -90,7 +90,6 @@ function app(withSignIn: boolean) {
                 privateKey,
                 issuer: ISSUER,
                 audience: AUDIENCE,
-                verifier,
                 secure: false,
               }),
               secure: false,
@@ -247,10 +246,13 @@ describe("coming back from the provider", () => {
 });
 
 describe("a signed-in person", () => {
-  it("can edit, and each page extends their session", async () => {
+  it("can edit", async () => {
     const response = await get("/edit", await signedInCookie());
     expect(response.status).toBe(200);
-    expect(cookies(response).has("HUB_SESSION")).toBe(true);
+  });
+
+  it("can read the Hub", async () => {
+    expect((await get("/", await signedInCookie())).status).toBe(200);
   });
 
   it("sees a button to sign out", async () => {
@@ -267,8 +269,17 @@ describe("a signed-in person", () => {
       headers: { cookie: await signedInCookie() },
     });
     expect(response.status).toBe(303);
-    expect(response.headers.get("location")).toBe("/");
+    expect(response.headers.get("location")).toBe("/sign-out");
     expect(cookies(response).get("HUB_SESSION")?.header).toMatch(/Expires=Thu, 01 Jan 1970/);
+  });
+
+  it("is told they have signed out, and can sign in again", async () => {
+    const response = await get("/sign-out");
+    expect(response.status).toBe(200);
+    expect(response.headers.get("cache-control")).toBe("no-store");
+    const $ = cheerio.load(await response.text());
+    expect($("h1").text().trim()).toBe("You have signed out");
+    expect($("a.govuk-button").attr("href")).toBe("/sign-in");
   });
 
   it("without an editor role can sign out from the permission page", async () => {
@@ -293,11 +304,18 @@ describe("a signed-in person", () => {
 });
 
 describe("someone who isn't signed in", () => {
-  it("is offered to sign in and come back to the page", async () => {
-    const response = await get("/edit/tools");
-    expect(response.status).toBe(401);
-    const $ = cheerio.load(await response.text());
-    expect($("a.govuk-button").attr("href")).toBe("/sign-in?returnTo=%2Fedit%2Ftools");
+  it.each([
+    ["/", "/sign-in?returnTo=%2F"],
+    ["/search?q=tools", "/sign-in?returnTo=%2Fsearch%3Fq%3Dtools"],
+    ["/edit/tools", "/sign-in?returnTo=%2Fedit%2Ftools"],
+  ])("is sent to sign in from %s, and back after", async (path, signIn) => {
+    const response = await get(path);
+    expect(response.status).toBe(303);
+    expect(response.headers.get("location")).toBe(signIn);
+  });
+
+  it.each(["/health", "/assets/govuk-frontend.min.css"])("can get %s", async (path) => {
+    expect((await get(path)).status).toBe(200);
   });
 
   it("is offered to sign in and come back to the edit pages after sending a form", async () => {

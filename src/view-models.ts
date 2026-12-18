@@ -471,6 +471,10 @@ export interface ErrorViewModel extends PageViewModel {
   readonly signInHref?: string;
 }
 
+export interface SignedOutViewModel extends PageViewModel {
+  readonly signInHref: string;
+}
+
 export interface Views {
   "pages/home.njk": HomeViewModel;
   "pages/capabilities.njk": CapabilitiesViewModel;
@@ -494,6 +498,7 @@ export interface Views {
   "admin/members.njk": MembersViewModel;
   "admin/change-role.njk": ChangeRoleViewModel;
   "admin/remove.njk": RemoveMemberViewModel;
+  "pages/signed-out.njk": SignedOutViewModel;
   "errors/401.njk": ErrorViewModel;
   "errors/403.njk": ErrorViewModel;
   "errors/404.njk": ErrorViewModel;

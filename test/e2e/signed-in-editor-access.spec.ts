@@ -23,14 +23,41 @@ function memberRow(page: Page, email: string): Locator {
   return page.getByRole("row").filter({ hasText: email });
 }
 
-test("a person with no token is asked to sign in", async ({ page }) => {
-  const response = await page.goto("/edit");
+test("a sign-in that fails asks you to sign in again", async ({ page }) => {
+  const response = await page.goto("/sign-in/callback");
 
   expect(response?.status()).toBe(401);
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText(
-    "You need to sign in to make changes",
-  );
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("You need to sign in");
   await expect(page.getByRole("button", { name: "Sign in" })).toBeVisible();
+});
+
+/** Records each time the browser is sent to sign in. */
+function countSignIns(page: Page): string[] {
+  const signIns: string[] = [];
+  page.on("request", (request) => {
+    if (new URL(request.url()).pathname === "/sign-in") signIns.push(request.url());
+  });
+  return signIns;
+}
+
+test("an editor who signed in over 3 hours ago has to sign in again", async ({ page, context }) => {
+  await signInAs(context, test.info().project.use.baseURL ?? "", SEED_PEOPLE.editor, 3 * 3600 + 60);
+  const signIns = countSignIns(page);
+
+  await page.goto("/edit");
+
+  expect(signIns).toHaveLength(1);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Edit the Hub");
+});
+
+test("a reader who signed in 7 hours ago can still read the Hub", async ({ page, context }) => {
+  await signInAs(context, test.info().project.use.baseURL ?? "", SEED_PEOPLE.viewer, 7 * 3600);
+  const signIns = countSignIns(page);
+
+  const response = await page.goto("/");
+
+  expect(response?.status()).toBe(200);
+  expect(signIns).toHaveLength(0);
 });
 
 test("a viewer is told to ask an admin for access", async ({ page, context }) => {

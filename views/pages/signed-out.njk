@@ -1,0 +1,7 @@
+{% extends "layouts/content.njk" %}
+{% from "govuk/components/button/macro.njk" import govukButton %}
+
+{% block body %}
+  <p class="govuk-body">Sign in again to use the {{ layout.serviceName }}.</p>
+  {{ govukButton({ text: "Sign in", href: page.signInHref }) }}
+{% endblock %}

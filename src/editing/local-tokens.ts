@@ -74,6 +74,7 @@ export function localToken(privateKey: string, options: LocalTokenOptions): stri
       iss: LOCAL_ISSUER,
       aud: options.audience ?? LOCAL_AUDIENCE,
       iat: now,
+      auth_time: now,
       exp: now + LOCAL_TOKEN_LIFETIME_SECONDS,
     },
     privateKey,

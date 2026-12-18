@@ -1,13 +1,8 @@
 import { generateKeyPairSync } from "node:crypto";
-import type { Request, Response } from "express";
-import { describe, expect, it, vi } from "vitest";
+import type { Response } from "express";
+import { describe, expect, it } from "vitest";
 import { createJwtVerifier } from "../../../src/editing/jwt-verifier.js";
-import {
-  createSession,
-  SESSION_IDLE_SECONDS,
-  SESSION_MAX_SECONDS,
-} from "../../../src/editing/sign-in/session.js";
-import { signToken } from "../../../src/editing/jwt-signer.js";
+import { createSession, SESSION_MAX_SECONDS } from "../../../src/editing/sign-in/session.js";
 
 // The key pair is made when the tests run and thrown away after.
 
@@ -27,7 +22,6 @@ const session = createSession({
   privateKey,
   issuer: ISSUER,
   audience: AUDIENCE,
-  verifier,
   secure: true,
   now,
 });
@@ -52,26 +46,11 @@ function fakeResponse() {
   return { res, set, cleared };
 }
 
-function requestWith(token: string | undefined): Request {
-  const headers = token === undefined ? {} : { cookie: `HUB_SESSION=${token}` };
-  return { headers } as unknown as Request;
-}
-
 function startedToken(): string {
   seconds = SIGNED_IN_AT;
   const { res, set } = fakeResponse();
   session.start(res, EDEN);
   return set[0]?.value ?? "";
-}
-
-/** The token renew() sets for `token` at `at` seconds, if it sets one. */
-function renewedAt(token: string, at: number): SetCookie | undefined {
-  seconds = at;
-  const { res, set } = fakeResponse();
-  const next = vi.fn();
-  session.renew()(requestWith(token), res, next);
-  expect(next).toHaveBeenCalledWith();
-  return set[0];
 }
 
 describe("signing in", () => {
@@ -88,7 +67,7 @@ describe("signing in", () => {
         secure: true,
         sameSite: "lax",
         path: "/",
-        maxAge: SESSION_IDLE_SECONDS * 1000,
+        maxAge: SESSION_MAX_SECONDS * 1000,
       },
     });
   });
@@ -102,80 +81,12 @@ describe("signing in", () => {
 });
 
 describe("a session", () => {
-  it("ends after a time with no requests", () => {
+  it("lasts the longest a session can last, then ends", () => {
     const token = startedToken();
-    seconds = SIGNED_IN_AT + SESSION_IDLE_SECONDS + 60;
-    expect(verifier.verify(token)).toEqual({ ok: false, reason: "expired" });
-  });
-
-  it("is extended by each request", () => {
-    const token = startedToken();
-    const renewed = renewedAt(token, SIGNED_IN_AT + 60 * 60);
-
-    seconds = SIGNED_IN_AT + SESSION_IDLE_SECONDS + 60;
-    expect(verifier.verify(token).ok).toBe(false);
-    expect(verifier.verify(renewed?.value ?? "")).toEqual({
-      ok: true,
-      claims: { ...EDEN, authTime: SIGNED_IN_AT },
-    });
-  });
-
-  it("is never extended past the longest a session can last", () => {
-    let token = startedToken();
-    for (let at = SIGNED_IN_AT + 3600; at < SIGNED_IN_AT + SESSION_MAX_SECONDS; at += 3600) {
-      token = renewedAt(token, at)?.value ?? "";
-    }
-    const last = renewedAt(token, SIGNED_IN_AT + SESSION_MAX_SECONDS - 600);
-
-    expect(last?.options.maxAge).toBe(600 * 1000);
+    seconds = SIGNED_IN_AT + SESSION_MAX_SECONDS - 60;
+    expect(verifier.verify(token).ok).toBe(true);
     seconds = SIGNED_IN_AT + SESSION_MAX_SECONDS + 60;
-    expect(verifier.verify(last?.value ?? "").ok).toBe(false);
-  });
-
-  it("isn't extended once the longest a session can last has passed", () => {
-    const token = signToken(
-      {
-        email: EDEN.email,
-        iss: ISSUER,
-        aud: AUDIENCE,
-        auth_time: SIGNED_IN_AT,
-        exp: SIGNED_IN_AT + SESSION_MAX_SECONDS + 3600,
-      },
-      privateKey,
-    );
-    expect(renewedAt(token, SIGNED_IN_AT + SESSION_MAX_SECONDS)).toBeUndefined();
-  });
-
-  it("isn't extended once it has ended", () => {
-    const token = startedToken();
-    expect(renewedAt(token, SIGNED_IN_AT + SESSION_IDLE_SECONDS + 60)).toBeUndefined();
-  });
-
-  it("isn't made from a token the app doesn't accept", () => {
-    const other = generateKeyPairSync("rsa", { modulusLength: 2048 }).privateKey;
-    const forged = signToken(
-      {
-        email: EDEN.email,
-        iss: ISSUER,
-        aud: AUDIENCE,
-        auth_time: SIGNED_IN_AT,
-        exp: SIGNED_IN_AT + 3600,
-      },
-      other,
-    );
-    expect(renewedAt(forged, SIGNED_IN_AT + 60)).toBeUndefined();
-  });
-
-  it("isn't extended for a token the app didn't make at sign-in", () => {
-    const token = signToken(
-      { email: EDEN.email, iss: ISSUER, aud: AUDIENCE, exp: SIGNED_IN_AT + 3600 },
-      privateKey,
-    );
-    expect(renewedAt(token, SIGNED_IN_AT + 60)).toBeUndefined();
-  });
-
-  it("does nothing without a cookie", () => {
-    expect(renewedAt(undefined as unknown as string, SIGNED_IN_AT)).toBeUndefined();
+    expect(verifier.verify(token)).toEqual({ ok: false, reason: "expired" });
   });
 });
 

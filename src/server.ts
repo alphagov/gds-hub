@@ -99,7 +99,6 @@ function signInFor(settings: Exclude<Config, { editMode: "off" }>) {
         privateKey: jwt.privateKey,
         issuer: jwt.issuer,
         audience: jwt.audience,
-        verifier: createJwtVerifier(jwt),
         secure,
       }),
       secure,

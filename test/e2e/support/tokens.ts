@@ -46,8 +46,8 @@ export interface Person {
   readonly name?: string;
 }
 
-/** A token like the one the app makes at sign-in, valid for an hour. */
-export function tokenFor(person: Person): string {
+/** A token like the one the app makes at sign-in, valid for an hour, signed in `signedInAgo` seconds ago. */
+export function tokenFor(person: Person, signedInAgo = 0): string {
   const privateKey = process.env[PRIVATE_KEY_VARIABLE];
   if (privateKey === undefined) throw new Error("the e2e key pair has not been made");
   const now = Math.floor(Date.now() / 1000);
@@ -58,6 +58,7 @@ export function tokenFor(person: Person): string {
       iss: E2E_ISSUER,
       aud: E2E_AUDIENCE,
       iat: now,
+      auth_time: now - signedInAgo,
       exp: now + 3600,
     },
     privateKey,
@@ -69,12 +70,13 @@ export async function signInAs(
   context: BrowserContext,
   baseURL: string,
   person: Person,
+  signedInAgo = 0,
 ): Promise<void> {
   await context.clearCookies();
   await context.addCookies([
     {
       name: "HUB_SESSION",
-      value: tokenFor(person),
+      value: tokenFor(person, signedInAgo),
       url: baseURL,
       httpOnly: true,
       sameSite: "Lax",

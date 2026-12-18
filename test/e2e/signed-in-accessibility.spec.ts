@@ -13,7 +13,12 @@ async function expectNoViolations(page: Page): Promise<void> {
 }
 
 test("the sign in page has no accessibility problems", async ({ page }) => {
-  await page.goto("/edit");
+  await page.goto("/sign-in/callback");
+  await expectNoViolations(page);
+});
+
+test("the signed out page has no accessibility problems", async ({ page }) => {
+  await page.goto("/sign-out");
   await expectNoViolations(page);
 });
 

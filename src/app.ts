@@ -2,7 +2,7 @@ import compression from "compression";
 import express, { type Express, type Response } from "express";
 import helmet from "helmet";
 import type { Config } from "./config.js";
-import type { EditorIdentityProvider } from "./editing/editor-identity.js";
+import { requireRole, type EditorIdentityProvider } from "./editing/editor-identity.js";
 import type { PreviewSigner } from "./editing/preview-signing.js";
 import type { Session } from "./editing/sign-in/session.js";
 import type { SignInProvider } from "./editing/sign-in/sign-in-provider.js";
@@ -30,7 +30,6 @@ import { createPreviewService } from "./services/editing/preview-service.js";
 import type { ContentService } from "./services/content/content-service.js";
 import type { SearchService } from "./services/search/search-service.js";
 import type { RedirectService } from "./services/redirects/redirect-service.js";
-import { ADMIN_PATH, EDIT_PATH } from "./site-map.js";
 
 export interface AppDependencies {
   config: Config;
@@ -110,14 +109,15 @@ export function createApp({
 
   app.use(assetsRouter());
   app.use(healthRouter(config.version));
+  if (editing?.signIn !== undefined) {
+    const { provider, session, secure } = editing.signIn;
+    app.use(signInRouter(renderer, provider, session, { secure }));
+    // Everyone signs in to read the Hub. The edit and admin routes still check the role they need.
+    app.use(requireRole(editing.identity, "viewer"));
+  }
   app.use(catalogueRouter(renderer, catalogue, content, lastEdited));
   app.use(contentRouter(renderer, catalogue, content, lastEdited));
   app.use(searchRouter(renderer, search));
-  if (editing?.signIn !== undefined) {
-    const { provider, session, secure } = editing.signIn;
-    app.use(signInRouter(provider, session, { secure }));
-    app.use([EDIT_PATH, ADMIN_PATH], session.renew());
-  }
   if (editing !== undefined) {
     app.use(
       editRouter(
