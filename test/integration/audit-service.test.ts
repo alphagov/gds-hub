@@ -210,6 +210,36 @@ describe("recent changes", () => {
     await expect(audit.recentChanges({ limit: -1 })).rejects.toThrow(RangeError);
     await expect(audit.recentChanges({ limit: 1.5 })).rejects.toThrow(RangeError);
   });
+
+  it("skips the newest changes when given an offset, for the next page", async () => {
+    await newVendor();
+    await newVendor();
+
+    const [, second] = await audit.recentChanges({ limit: 2 });
+    expect(await audit.recentChanges({ limit: 1, offset: 1 })).toEqual([second]);
+  });
+
+  it("refuses an offset that is not a whole number of at least 0", async () => {
+    await expect(audit.recentChanges({ offset: -1 })).rejects.toThrow(RangeError);
+    await expect(audit.recentChanges({ offset: 0.5 })).rejects.toThrow(RangeError);
+  });
+});
+
+describe("one entry", () => {
+  it("finds a change by its id, with the values before and after", async () => {
+    const vendor = await newVendor();
+    await repos.vendors.update(vendor.id, { description: "Changed" }, editor);
+    const [latest] = await audit.historyFor("vendor", vendor.id, { limit: 1 });
+
+    const found = await audit.entry(latest?.id ?? MISSING_ID);
+    expect(found).toEqual(latest);
+    expect(found?.before?.description).toBe("Original description");
+    expect(found?.after?.description).toBe("Changed");
+  });
+
+  it("finds nothing for an id that has no entry", async () => {
+    expect(await audit.entry(MISSING_ID)).toBeUndefined();
+  });
 });
 
 describe("last updated", () => {

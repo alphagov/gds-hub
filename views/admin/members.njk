@@ -18,6 +18,9 @@
 
 {% block lead %}
   <p class="govuk-body-l">{{ page.description }}</p>
+  {% if page.auditLog %}
+    <p class="govuk-body"><a class="govuk-link" href="{{ page.auditLog.href }}">{{ page.auditLog.text }}</a></p>
+  {% endif %}
 {% endblock %}
 
 {% block body %}

@@ -115,3 +115,9 @@
   align-items: flex-end;
   gap: 10px;
 }
+
+/* An audit entry's values: long text and JSON wrap, and keep their line breaks. */
+.app-table--wrap .govuk-table__cell {
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}

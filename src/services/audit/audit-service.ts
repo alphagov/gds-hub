@@ -21,6 +21,8 @@ export interface RecentChangesOptions {
   readonly limit?: number | undefined;
   /** Only changes to these types of record. An empty list returns nothing. */
   readonly entityTypes?: readonly EntityType[] | undefined;
+  /** How many of the newest entries to skip, for paging. Defaults to 0. */
+  readonly offset?: number | undefined;
 }
 
 /** When a record last changed, and who changed it. */
@@ -42,6 +44,8 @@ export interface AuditService {
   ): Promise<AuditEntry[]>;
   /** The latest changes to any record, newest first. */
   recentChanges(options?: RecentChangesOptions): Promise<AuditEntry[]>;
+  /** One recorded change, or undefined if there is none with this id. */
+  entry(id: number): Promise<AuditEntry | undefined>;
   /**
    * The latest recorded change to a record, or undefined if it has none.
    * Updates that changed nothing aren't recorded, so they don't count.
@@ -86,7 +90,15 @@ export function createAuditService(
         DEFAULT_RECENT_CHANGES_LIMIT,
         MAX_RECENT_CHANGES_LIMIT,
       );
-      return await auditLog.recent(limit, options.entityTypes);
+      const offset = options.offset ?? 0;
+      if (!Number.isSafeInteger(offset) || offset < 0) {
+        throw new RangeError("offset must be a whole number of at least 0");
+      }
+      return await auditLog.recent(limit, options.entityTypes, offset);
+    },
+
+    async entry(id) {
+      return await auditLog.find(id);
     },
 
     async lastUpdated(entityType, entityId) {

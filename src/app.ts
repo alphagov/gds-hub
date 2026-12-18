@@ -60,6 +60,8 @@ export interface AppDependencies {
     previewSigner: PreviewSigner;
     /** Who can edit, managed by admins at /admin/members. Leave it out and /admin is page not found. */
     members?: MemberAdminService;
+    /** Every change, for admins at /admin/audit. Leave it out and those pages are page not found. */
+    audit?: Pick<AuditService, "recentChanges" | "entry">;
     /**
      * Sign-in in the browser, with EDIT_MODE=jwt. Leave it out and /sign-in
      * is page not found, so the HUB_SESSION cookie has to be set some other way.
@@ -133,7 +135,7 @@ export function createApp({
       ),
     );
     if (editing.members !== undefined) {
-      app.use(adminRouter(renderer, editing.identity, editing.members));
+      app.use(adminRouter(renderer, editing.identity, editing.members, editing.audit));
     }
   }
   if (config.nodeEnv === "test") {

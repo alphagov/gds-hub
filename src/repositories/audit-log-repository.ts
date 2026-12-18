@@ -45,7 +45,13 @@ export interface AuditLogRepository {
    */
   latestBySlug(entityType: SluggedEntityType, slug: string): Promise<AuditEntry | undefined>;
   /** Changes to any record, newest first, optionally only for some types of record. */
-  recent(limit: number, entityTypes?: readonly EntityType[]): Promise<AuditEntry[]>;
+  recent(
+    limit: number,
+    entityTypes?: readonly EntityType[],
+    offset?: number,
+  ): Promise<AuditEntry[]>;
+  /** One change, by its id. */
+  find(id: number): Promise<AuditEntry | undefined>;
 }
 
 /** The tables whose read pages are found by a unique slug. */
@@ -114,14 +120,15 @@ function toAuditEntry(row: AuditLogRow): AuditEntry {
 const NEWEST_FIRST = [desc(auditLog.createdAt), desc(auditLog.id)] as const;
 
 export function createAuditLogRepository(executor: Executor): AuditLogRepository {
-  const read = async (where: SQL | undefined, limit: number): Promise<AuditEntry[]> => {
+  const read = async (where: SQL | undefined, limit: number, offset = 0): Promise<AuditEntry[]> => {
     try {
       const rows = await executor
         .select()
         .from(auditLog)
         .where(where)
         .orderBy(...NEWEST_FIRST)
-        .limit(limit);
+        .limit(limit)
+        .offset(offset);
       return rows.map(toAuditEntry);
     } catch (error) {
       throw toRepositoryError(error, "audit_entry", "read");
@@ -142,10 +149,15 @@ export function createAuditLogRepository(executor: Executor): AuditLogRepository
       return latest;
     },
 
-    recent: (limit, entityTypes) => {
-      if (entityTypes === undefined) return read(undefined, limit);
+    recent: (limit, entityTypes, offset) => {
+      if (entityTypes === undefined) return read(undefined, limit, offset);
       if (entityTypes.length === 0) return Promise.resolve([]);
-      return read(inArray(auditLog.entityType, [...entityTypes]), limit);
+      return read(inArray(auditLog.entityType, [...entityTypes]), limit, offset);
+    },
+
+    find: async (id) => {
+      const [entry] = await read(eq(auditLog.id, id), 1);
+      return entry;
     },
   };
 }

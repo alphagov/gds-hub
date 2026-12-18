@@ -115,6 +115,7 @@ const editing =
         service: createEditService(database.repositories),
         previewSigner: createPreviewSigner({ secret: config.previewSigningSecret }),
         members: createMemberAdminService(database.repositories),
+        audit,
         ...signInFor(config),
       };
 // A wrong issuer, or a provider that can't be reached, is logged now rather

@@ -1,0 +1,24 @@
+{# One change: who made it, when, and each field's value before and after. #}
+{% extends "layouts/catalogue.njk" %}
+{% from "govuk/components/summary-list/macro.njk" import govukSummaryList %}
+{% from "govuk/components/table/macro.njk" import govukTable %}
+
+{% block body %}
+  {{ govukSummaryList({ rows: page.summary }) }}
+
+  <h2 class="govuk-heading-m">What changed</h2>
+  {% set rows = [] %}
+  {% for field in page.fields %}
+    {% set rows = (rows.push([{ text: field[0] }, { text: field[1] }, { text: field[2] }]), rows) %}
+  {% endfor %}
+  {{ govukTable({
+    caption: "What changed",
+    captionClasses: "govuk-visually-hidden",
+    firstCellIsHeader: true,
+    head: [{ text: "Field" }, { text: "Before" }, { text: "After" }],
+    rows: rows,
+    classes: "app-table--wrap"
+  }) }}
+
+  <p class="govuk-body"><a class="govuk-link" href="{{ page.back.href }}">{{ page.back.text }}</a></p>
+{% endblock %}

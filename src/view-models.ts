@@ -436,6 +436,34 @@ export interface MembersViewModel extends PageViewModel {
   readonly name: Readonly<Record<string, unknown>>;
   /** Parameters for govukRadios. */
   readonly role: Readonly<Record<string, unknown>>;
+  /** Null when the app has no audit log to show. */
+  readonly auditLog: LinkItem | null;
+}
+
+/** One row of the audit log: a change to a record. */
+export interface AuditRowViewModel {
+  readonly when: string;
+  /** The type of record and its name, for example "Tool: Slack". */
+  readonly record: string;
+  /** "Created", "Changed" or "Deleted". */
+  readonly action: string;
+  readonly by: string;
+  readonly link: LinkItem;
+}
+
+/** Every change to any record, newest first. */
+export interface AuditLogViewModel extends PageViewModel {
+  readonly rows: readonly AuditRowViewModel[];
+  readonly emptyText: string;
+  readonly pagination: PaginationViewModel | null;
+}
+
+/** One change, and each field's value before and after it. */
+export interface AuditEntryViewModel extends CataloguePageViewModel {
+  readonly summary: readonly SummaryRow[];
+  /** Field name, value before and value after, as plain text. */
+  readonly fields: readonly (readonly [string, string, string])[];
+  readonly back: LinkItem;
 }
 
 /** The page for changing one person's role. */
@@ -499,6 +527,8 @@ export interface Views {
   "admin/change-role.njk": ChangeRoleViewModel;
   "admin/remove.njk": RemoveMemberViewModel;
   "pages/signed-out.njk": SignedOutViewModel;
+  "admin/audit-log.njk": AuditLogViewModel;
+  "admin/audit-entry.njk": AuditEntryViewModel;
   "errors/401.njk": ErrorViewModel;
   "errors/403.njk": ErrorViewModel;
   "errors/404.njk": ErrorViewModel;
