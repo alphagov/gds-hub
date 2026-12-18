@@ -250,12 +250,12 @@ The Hub owns the list of sections: the `page_type` enum, `SECTIONS` in `src/site
 
 The work is split into three parts. 16a and 16b are what the team asked for. 16c is the Hub app's side, which neither covers: the endpoint, the sync core and the Lambda's code. It could be folded into 16b, but it's the largest part and is application code, not infrastructure.
 
-| Phase | What                                                                                               | Where                                                                          | Depends on                                                                        | Days         |
-| ----- | -------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ | --------------------------------------------------------------------------------- | ------------ |
-| 16a   | Content repository: layout, images, checks, the manifest and the three workflows that upload to S3 | `gds-hub-content` (new, private)                                               | Nothing to build. 16b to upload for real                                          | 3 to 5       |
-| 16b   | Infrastructure: buckets, roles, the Lambda's resources, KMS, CloudFront and WAF, in both accounts  | This repository (service resources) and `gds-hub-infra` (roles and OIDC trust) | Production's service Terraform (only development exists in this repository today) | 4 to 7       |
-| 16c   | Hub app: the endpoint, the sync core, image handling on the Hub and the Lambda's code              | This repository                                                                | 16a's manifest format. 16b to run end to end                                      | 11 to 16     |
-|       | **Total**                                                                                          |                                                                                |                                                                                   | **18 to 28** |
+| Phase | What                                                                                               | Where                                                                                 | Depends on                                                                        | Days         |
+| ----- | -------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------- | ------------ |
+| 16a   | Content repository: layout, images, checks, the manifest and the three workflows that upload to S3 | `gds-hub-content` (new, private)                                                      | Nothing to build. 16b to upload for real                                          | 3 to 5       |
+| 16b   | Infrastructure: buckets, roles, the Lambda's resources, KMS, CloudFront and WAF, in both accounts  | `gds-hub-infra` (all new AWS resources); this repository (WAF and CloudFront changes) | Production's service Terraform (only development exists in this repository today) | 4 to 7       |
+| 16c   | Hub app: the endpoint, the sync core, image handling on the Hub and the Lambda's code              | This repository                                                                       | 16a's manifest format. 16b to run end to end                                      | 11 to 16     |
+|       | **Total**                                                                                          |                                                                                       |                                                                                   | **18 to 28** |
 
 16a and 16c can run side by side once the manifest format is agreed, which is 16a's first step. Approvals in `gds-hub-infra` are on top of these estimates.
 
@@ -295,40 +295,34 @@ The work is split into three parts. 16a and 16b are what the team asked for. 16c
 
 ### Phase 16b: infrastructure
 
-**Goal:** in each account, the resources the workflows upload to and the Lambda runs with, each with least privilege.
+**Goal:** in each account, the AWS resources the workflows upload to and the Lambda runs with, each with least privilege.
 
-**Where each piece goes**
+**Where:** almost all of it is in the private `gds-hub-infra`, through its reviewed plan and apply workflows. It is private, it's applied by an administrator, and it already holds the roles and secrets. This repository has only the parts of its existing `cdn` and `edge` modules that the deploy pipeline already applies.
 
-| Piece                                                                                                                                | Repository                               | Why                                                         |
-| ------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------- | ----------------------------------------------------------- |
-| GitHub OIDC provider (if it's not already there for deploys)                                                                         | `gds-hub-infra`                          | Account bootstrap                                           |
-| `content-upload-development` and `content-upload-production` roles and their trust policies                                          | `gds-hub-infra`                          | It holds the roles that GitHub and people assume            |
-| The Lambda's execution role                                                                                                          | `gds-hub-infra`                          | It holds the runtime roles                                  |
-| The app task role's new permissions: read the upload bucket, write the assets bucket, invalidate CloudFront                          | `gds-hub-infra`                          | The task role is defined there                              |
-| Upload bucket and assets bucket: encryption, versioning, public access blocked, TLS only, lifecycle rules, bucket policies           | This repository (`modules/content-sync`) | Service infrastructure                                      |
-| S3 event notification for `manifests/*`, the Lambda function, its dead-letter queue and alarms                                       | This repository                          | Service infrastructure                                      |
-| KMS signing key and its key policy                                                                                                   | This repository                          | Service infrastructure, used only by the Lambda and the app |
-| The sync header's own value, in a secret only the Lambda can read                                                                    | This repository (`modules/content-sync`) | Kept apart from CloudFront's origin value                   |
-| Regional WAF rules: the sync header accepted only on `POST /internal/content-sync`, every other `/internal/*` request refused        | This repository (`modules/edge`)         | Service infrastructure                                      |
-| The `/content-assets/*` response headers policy                                                                                      | This repository (`modules/cdn`)          | Service infrastructure                                      |
-| KMS key policy: only the Lambda's role can sign. CloudTrail alarm on any other caller. Log groups with retention set, for the Lambda | This repository and `gds-hub-infra`      | Least privilege and detection                               |
-| CloudFront: a `/content-assets/*` behaviour on the assets bucket, with origin access control                                         | This repository (`modules/cdn`)          | Service infrastructure                                      |
-| CloudFront web ACL rule blocking `/internal/*`                                                                                       | This repository (`modules/cdn`)          | Service infrastructure                                      |
+| `gds-hub-infra`                                                                                                                                                                | This repository                                                                                                                           |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| Upload role (put-only) and its OIDC trust, for each environment                                                                                                                | Regional WAF (`modules/edge`): allow the sync header on `POST /internal/content-sync` only; block every other `/internal/*` request       |
+| Upload and assets buckets: encryption, versioning, public access blocked, TLS only, lifecycle rules, bucket policies (CloudFront's origin access control on the assets bucket) | CloudFront (`modules/cdn`): block `/internal/*`; the `/content-assets/*` route to the assets bucket, with its own response headers policy |
+| KMS signing key; only the Lambda's role can sign                                                                                                                               | Reads the sync header value and the assets bucket's address from `gds-hub-infra`, by name, at apply time                                  |
+| The Lambda (a placeholder until 16c), its S3 trigger (off until 16c), dead-letter queue, log group and alarms                                                                  |                                                                                                                                           |
+| The Lambda's role; the app task role's new permissions (read the upload bucket, write the assets bucket, invalidate CloudFront)                                                |                                                                                                                                           |
+| The sync header secret, with its generated value; the deploy role may read that one secret, for the WAF rule                                                                   |                                                                                                                                           |
+| The assets bucket's address, published to SSM like the role ARNs                                                                                                               |                                                                                                                                           |
+| CloudTrail alert on any other `kms:Sign` caller                                                                                                                                |                                                                                                                                           |
 
-**Rules:** every new Terraform output is `sensitive = true`. No identifiers are committed. Values reach the content repository's environment secrets by hand, read with `terraform output -raw`.
+**Rules:** nothing in this repository names a bucket, role or key, or holds a value. Every new output is `sensitive = true`.
 
-**Out of scope:** the Lambda's code and the endpoint (16c), the content repository (16a), and production's service Terraform. That's a prerequisite: production can't be set up until it exists.
+**Out of scope:** the Lambda's code and the endpoint (16c), the content repository (16a), and production, which has no service Terraform yet.
 
 **Done when**
 
-- `terraform validate` passes. A plan for development shows only the new resources and the CloudFront changes. A platform engineer has reviewed the role and bucket policies.
+- Both repositories' plans for development show only the new resources and the WAF and CloudFront changes, and a platform engineer has reviewed the role, bucket and key policies.
 - From a test workflow run, the upload role can put a new object but can't read, list, delete or overwrite one, and can't be assumed from another branch or environment.
 - `/internal/*` through CloudFront is refused. On the Express URL, the sync header works only on `POST /internal/content-sync`, and CloudFront's origin value doesn't open `/internal/*`.
-- `/content-assets/*` responses carry the response headers policy.
+- An image put in the assets bucket by hand is served at `/content-assets/*` with the response headers policy, and the bucket refuses direct access.
 - Only the Lambda's role can sign with the KMS key.
-- An image put in the assets bucket by hand is served at `/content-assets/*` through CloudFront, and the bucket itself refuses direct access.
 
-**Before the session:** `gds-hub-infra` changes go through its own reviewed plan and apply workflows. This repository's session only writes this repository's Terraform, and writes the `gds-hub-infra` changes as a written specification for that repository.
+**Before the session:** this repository's session changes `modules/cdn`, `modules/edge` and the development stack, and lists what `gds-hub-infra` must add, in the Phase 16 handover. `gds-hub-infra` is changed in its own repository.
 
 ### Phase 16c: the Hub app
 
@@ -354,7 +348,7 @@ The work is split into three parts. 16a and 16b are what the team asked for. 16c
 
 **Done when:** the tests above pass. A synthetic manifest applied twice changes nothing the second time. Lint, typecheck, test and test:e2e are green. The security scan and pre-commit review have been done.
 
-**Before the session:** the developer adds `@aws-sdk/client-kms`. The manifest schema from 16a is agreed.
+**Before the session:** the developer adds `@aws-sdk/client-kms`. The manifest schema from 16a is agreed. Decide how the Lambda's code, built here, reaches the function in `gds-hub-infra`: an administrator's apply, or one narrow permission for the deploy role to update that function's code.
 
 ## Cost
 

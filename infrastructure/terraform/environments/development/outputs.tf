@@ -110,3 +110,9 @@ output "origin_verify_secret" {
   value       = module.cdn.origin_verify_secret
   sensitive   = true
 }
+
+output "cloudfront_distribution_arn" {
+  description = "ARN of the CloudFront distribution, or null until create_service is true. The infrastructure repository's content assets bucket policy allows only this distribution."
+  value       = module.cdn.distribution_arn
+  sensitive   = true
+}

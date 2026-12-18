@@ -20,3 +20,21 @@ variable "alb_arn" {
   type        = string
   default     = ""
 }
+
+variable "content_sync_enabled" {
+  description = "Open POST /internal/content-sync to requests carrying content_sync_header. Every other /internal path stays closed either way."
+  type        = bool
+  default     = false
+}
+
+variable "content_sync_header" {
+  description = "Value of the x-content-sync header the content sync's Lambda sends, from the infrastructure repository's secret. Needed when content_sync_enabled is true."
+  type        = string
+  default     = null
+  sensitive   = true
+
+  validation {
+    condition     = var.content_sync_header == null || length(coalesce(var.content_sync_header, "")) >= 32
+    error_message = "content_sync_header must be at least 32 characters."
+  }
+}
