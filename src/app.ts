@@ -7,7 +7,6 @@ import { requireRole, type EditorIdentityProvider } from "./editing/editor-ident
 import type { PreviewSigner } from "./editing/preview-signing.js";
 import type { Session } from "./editing/sign-in/session.js";
 import type { SignInProvider } from "./editing/sign-in/sign-in-provider.js";
-import type { AttemptLimiter } from "./lib/attempt-limiter.js";
 import type { Logger } from "./lib/logger.js";
 import { createRenderer } from "./lib/render.js";
 import { cspNonce } from "./middleware/csp-nonce.js";
@@ -18,7 +17,7 @@ import { requestLogger } from "./middleware/request-logger.js";
 import { adminRouter } from "./routes/admin.js";
 import { assetsRouter } from "./routes/assets.js";
 import { catalogueRouter } from "./routes/catalogue.js";
-import { contentSyncRouter } from "./routes/content-sync.js";
+import { contentSyncRouter, type ContentSyncRateLimit } from "./routes/content-sync.js";
 import { contentRouter } from "./routes/content.js";
 import { editRouter } from "./routes/edit.js";
 import { healthRouter } from "./routes/health.js";
@@ -85,8 +84,8 @@ export interface AppDependencies {
     /** Checks the Lambda's KMS-signed token. */
     verifier: SyncTokenVerifier;
     service: Pick<ContentSyncService, "accept">;
-    /** Counts failed tokens per caller. The route has its own default. */
-    limiter?: AttemptLimiter;
+    /** Requests allowed per client address. The route has its own default. */
+    rateLimit?: ContentSyncRateLimit;
   };
 }
 
@@ -129,7 +128,9 @@ export function createApp({
   app.use(healthRouter(config.version));
   if (contentSync !== undefined) {
     // Called by the sync Lambda, which carries a token instead of a sign-in.
-    app.use(contentSyncRouter(contentSync.verifier, contentSync.service, contentSync.limiter));
+    app.use(
+      contentSyncRouter(contentSync.verifier, contentSync.service, logger, contentSync.rateLimit),
+    );
   }
   if (editing?.signIn !== undefined) {
     const { provider, session, secure } = editing.signIn;

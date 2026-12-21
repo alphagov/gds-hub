@@ -4,7 +4,6 @@ import {
   createSyncTokenVerifier,
   type SyncTokenClaims,
 } from "../../src/content-sync/sync-token.js";
-import { createAttemptLimiter } from "../../src/lib/attempt-limiter.js";
 import { silentLogger } from "../../src/lib/logger.js";
 import { CONTENT_SYNC_PATH } from "../../src/routes/content-sync.js";
 import type { AcceptResult } from "../../src/services/content-sync/content-sync-service.js";
@@ -171,7 +170,7 @@ describe("POST /internal/content-sync when the sync isn't configured", () => {
   });
 });
 
-describe("POST /internal/content-sync after too many failed tokens", () => {
+describe("POST /internal/content-sync after too many requests", () => {
   let keys: SyncKeys;
   let running: RunningApp;
   let calls = 0;
@@ -199,7 +198,7 @@ describe("POST /internal/content-sync after too many failed tokens", () => {
             return Promise.resolve({ outcome: "accepted", runId: 1 });
           },
         },
-        limiter: createAttemptLimiter({ maxFailures: 3, windowMs: 60_000 }),
+        rateLimit: { limit: 3, windowMs: 60_000 },
       }),
     );
   });

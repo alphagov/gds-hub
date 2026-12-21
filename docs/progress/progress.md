@@ -211,6 +211,7 @@ The Phase 2 schema needs two inputs from the developer. They don't exist yet. Wh
 
 - The regional WAF allows only `POST /internal/content-sync` with the sync header, and blocks every other `/internal` path. CloudFront blocks `/internal/*` and has a `/content-assets/*` behaviour, off until `content_sync` is on. All new AWS resources are in `gds-hub-infra`.
 - `POST /internal/content-sync` checks an ES256 KMS-signed token with `node:crypto` and queues a run (202). It is mounted only when every `CONTENT_SYNC_*` setting is given.
+- The endpoint is rate limited for each client address with `express-rate-limit` (new dependency, added 2026-12-21), and answers 429 over the limit.
 - The service checks the manifest against the signed hash and records the token ID with the run, so a retry after a failed S3 read still works. It applies each run in the background, in one audited transaction, as `system:content_sync`.
 - The planner creates, updates, moves and removes only content-repository pages, with a removal limit. A reset puts back pages changed in the database, production never accepts a reset, and redirects can't loop.
 - Migration `0009` adds `content_sync_runs` and `content_sync_seen_jtis`.

@@ -1,6 +1,7 @@
 import { Router, type Response } from "express";
-import { createAttemptLimiter, type AttemptLimiter } from "../lib/attempt-limiter.js";
+import { rateLimit } from "express-rate-limit";
 import type { SyncTokenVerifier } from "../content-sync/sync-token.js";
+import type { Logger } from "../lib/logger.js";
 import type { ContentSyncService } from "../services/content-sync/content-sync-service.js";
 
 // The endpoint the content sync Lambda calls once the content repository's
@@ -12,13 +13,19 @@ import type { ContentSyncService } from "../services/content-sync/content-sync-s
 // is never read: the token names the manifest. Every token the verifier
 // refuses gets the same 401, so a caller can't learn which check failed.
 //
-// Failed tokens are counted per client address. A caller that fails too often
-// gets 429 until the window ends, without its token being checked.
+// Requests are counted per client address, in memory on each instance. The
+// Lambda calls once per manifest, so a caller over the limit gets 429 until
+// the window ends, without its token being checked.
 
 export const CONTENT_SYNC_PATH = "/internal/content-sync";
 
-const MAX_FAILED_ATTEMPTS = 10;
-const FAILURE_WINDOW_MS = 60_000;
+export interface ContentSyncRateLimit {
+  /** The most requests one client address may make in each window. */
+  readonly limit: number;
+  readonly windowMs: number;
+}
+
+const DEFAULT_RATE_LIMIT: ContentSyncRateLimit = { limit: 30, windowMs: 60_000 };
 
 const BEARER = /^Bearer ([A-Za-z0-9._-]+)$/;
 
@@ -38,41 +45,51 @@ function send(res: Response, statusCode: number, body: ContentSyncResponse): voi
 export function contentSyncRouter(
   verifier: SyncTokenVerifier,
   service: Pick<ContentSyncService, "accept">,
-  limiter: AttemptLimiter = createAttemptLimiter({
-    maxFailures: MAX_FAILED_ATTEMPTS,
-    windowMs: FAILURE_WINDOW_MS,
-  }),
+  logger: Logger,
+  { limit, windowMs }: ContentSyncRateLimit = DEFAULT_RATE_LIMIT,
 ): Router {
   const router = Router();
+  const limitLog = logger.child({ component: "content-sync" });
 
   router.all(CONTENT_SYNC_PATH, (_req, res, next) => {
     res.set("Cache-Control", "no-store");
     next();
   });
 
-  router.post(CONTENT_SYNC_PATH, async (req, res) => {
-    const log = res.locals.logger.child({ component: "content-sync" });
-    // req.ip follows the app's trust proxy setting, so it is the caller and not the load balancer.
-    const caller = req.ip ?? "unknown";
-    const wait = limiter.blockedFor(caller);
-    if (wait !== undefined) {
-      log.warn("content sync refused: too many failed attempts");
-      res.set("Retry-After", String(wait));
+  // Keyed by req.ip, which follows the app's trust proxy setting, so it is the
+  // caller and not the load balancer. Over the limit, it sets Retry-After.
+  const limiter = rateLimit({
+    windowMs,
+    limit,
+    standardHeaders: "draft-8",
+    legacyHeaders: false,
+    // The library's own warnings, such as a trust proxy setting it thinks is unsafe.
+    logger: {
+      warn: (warning: unknown) => {
+        limitLog.warn("content sync rate limit warning", { detail: String(warning) });
+      },
+      error: (error: unknown, message?: string) => {
+        limitLog.error(message ?? "content sync rate limit error", { detail: String(error) });
+      },
+    },
+    handler: (_req, res) => {
+      res.locals.logger
+        .child({ component: "content-sync" })
+        .warn("content sync refused: too many requests");
       send(res, 429, { status: "rate-limited" });
-      return;
-    }
+    },
+  });
 
+  router.post(CONTENT_SYNC_PATH, limiter, async (req, res) => {
+    const log = res.locals.logger.child({ component: "content-sync" });
     const token = BEARER.exec(req.get("authorization") ?? "")?.[1];
     const verification =
       token === undefined ? ({ ok: false, reason: "malformed" } as const) : verifier.verify(token);
     if (!verification.ok) {
-      limiter.recordFailure(caller);
       log.warn("content sync token refused", { reason: verification.reason });
       send(res, 401, { status: "unauthorised" });
       return;
     }
-
-    limiter.recordSuccess(caller);
 
     let result;
     try {
