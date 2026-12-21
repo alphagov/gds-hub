@@ -1,0 +1,5 @@
+{# The sign-out button. Pass the form's action. #}
+{% from "govuk/components/button/macro.njk" import govukButton %}
+<form method="post" action="{{ action }}" novalidate>
+  {{ govukButton({ text: "Sign out", classes: "govuk-button--secondary" }) }}
+</form>

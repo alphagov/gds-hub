@@ -1,12 +1,12 @@
 import { createPublicKey, verify, type KeyObject } from "node:crypto";
 
-// Checks the JWT the Lambda@Edge sign-in puts in the TOKEN cookie (token spec
+// Checks the JWT the app puts in the HUB_SESSION cookie when someone signs in (spec
 // in docs/editing.md). Written with Node's own crypto, so the only algorithm
 // it can ever accept is RS256 with the configured public key: a token that
 // says "none", HS256 or anything else is refused before its signature is
 // looked at.
 
-/** Seconds allowed either way for the Lambda's clock and ours to differ. */
+/** Seconds allowed either way for clocks that differ, such as the identity provider's and ours. */
 export const CLOCK_TOLERANCE_SECONDS = 30;
 /** Far larger than any real token, so a huge cookie is refused before it is parsed. */
 const MAX_TOKEN_LENGTH = 8192;
@@ -28,6 +28,8 @@ export type JwtRefusal =
 export interface JwtClaims {
   readonly email: string;
   readonly name?: string;
+  /** When the person signed in (`auth_time`), in seconds. Only the app's own sign-in sets it. */
+  readonly authTime?: number;
 }
 
 export type JwtVerification =
@@ -39,7 +41,7 @@ export interface JwtVerifier {
 }
 
 export interface JwtVerifierOptions {
-  /** The Lambda@Edge public key, as PEM. */
+  /** The public key of the key that signs the token, as PEM. */
   readonly publicKey: string;
   readonly issuer: string;
   readonly audience: string;
@@ -146,11 +148,16 @@ export function createJwtVerifier(options: JwtVerifierOptions): JwtVerifier {
       if (payload.iss !== options.issuer) return refuse("issuer");
       if (!hasAudience(payload.aud, options.audience)) return refuse("audience");
 
-      const { email, name } = payload;
+      const { email, name, auth_time: authTime } = payload;
       if (typeof email !== "string" || email.trim() === "") return refuse("email");
+      if (authTime !== undefined && !isTime(authTime)) return refuse("malformed");
       return {
         ok: true,
-        claims: typeof name === "string" ? { email, name } : { email },
+        claims: {
+          email,
+          ...(typeof name === "string" ? { name } : {}),
+          ...(authTime === undefined ? {} : { authTime }),
+        },
       };
     },
   };

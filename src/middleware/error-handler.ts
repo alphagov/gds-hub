@@ -1,8 +1,15 @@
 import { STATUS_CODES } from "node:http";
-import type { ErrorRequestHandler, RequestHandler, Response } from "express";
+import type { ErrorRequestHandler, Request, RequestHandler, Response } from "express";
 import { HttpError, NoPermissionError } from "../lib/http-error.js";
 import type { Renderer } from "../lib/render.js";
-import { ERROR_PAGES, NO_PERMISSION_PAGE, type ErrorStatus } from "../site-map.js";
+import {
+  EDIT_PATH,
+  ERROR_PAGES,
+  NO_PERMISSION_PAGE,
+  SIGN_IN_PATH,
+  SIGN_OUT_PATH,
+  type ErrorStatus,
+} from "../site-map.js";
 import type { ErrorViewModel, ViewName } from "../view-models.js";
 
 const ERROR_TEMPLATES = {
@@ -50,10 +57,34 @@ function isErrorStatus(status: number): status is ErrorStatus {
   return Object.hasOwn(ERROR_TEMPLATES, status);
 }
 
-function errorPage(status: ErrorStatus, requestId: string, err: unknown): ErrorViewModel {
-  if (err instanceof NoPermissionError)
-    return { title: NO_PERMISSION_PAGE.title, askAnAdmin: true };
+function isSignInPage(req: Request): boolean {
+  return req.path === SIGN_IN_PATH || req.path.startsWith(`${SIGN_IN_PATH}/`);
+}
+
+/**
+ * Where to sign in from a 401, coming back to the page asked for. After a
+ * form post there is no page to come back to, so it is the edit pages.
+ */
+function signInHref(req: Request): string {
+  // A refused sign-in's own address is never somewhere to come back to.
+  const returnTo = req.method === "GET" && !isSignInPage(req) ? req.originalUrl : EDIT_PATH;
+  return `${SIGN_IN_PATH}?${new URLSearchParams({ returnTo }).toString()}`;
+}
+
+function errorPage(
+  status: ErrorStatus,
+  requestId: string,
+  err: unknown,
+  req: Request,
+  signIn: boolean,
+): ErrorViewModel {
+  if (err instanceof NoPermissionError) {
+    return signIn
+      ? { title: NO_PERMISSION_PAGE.title, askAnAdmin: true, signOutAction: SIGN_OUT_PATH }
+      : { title: NO_PERMISSION_PAGE.title, askAnAdmin: true };
+  }
   const { title } = ERROR_PAGES[status];
+  if (status === 401 && signIn) return { title, signInHref: signInHref(req) };
   return status === 500 ? { title, requestId } : { title };
 }
 
@@ -80,8 +111,11 @@ function sendPlainTextError(res: Response): void {
  * connection is closed instead of leaving the client waiting. If the error
  * page itself fails to render, a plain-text 500 is sent instead.
  */
-export function errorHandler(renderer: Renderer): ErrorRequestHandler {
-  return (err: unknown, _req, res, _next) => {
+export function errorHandler(
+  renderer: Renderer,
+  options: { readonly signIn?: boolean } = {},
+): ErrorRequestHandler {
+  return (err: unknown, req, res, _next) => {
     const clientError = err instanceof HttpError ? undefined : clientErrorFrom(err);
     const status: number = err instanceof HttpError ? err.status : (clientError?.status ?? 500);
 
@@ -95,6 +129,13 @@ export function errorHandler(renderer: Renderer): ErrorRequestHandler {
 
     res.set("Cache-Control", "no-store");
 
+    // Someone not signed in goes straight to sign-in. A failed sign-in gets
+    // the 401 page instead, so it can't loop.
+    if (status === 401 && options.signIn === true && req.method === "GET" && !isSignInPage(req)) {
+      res.redirect(303, signInHref(req));
+      return;
+    }
+
     if (!isErrorStatus(status)) {
       res
         .status(status)
@@ -104,7 +145,7 @@ export function errorHandler(renderer: Renderer): ErrorRequestHandler {
       return;
     }
 
-    const page = errorPage(status, res.locals.requestId, err);
+    const page = errorPage(status, res.locals.requestId, err, req, options.signIn === true);
     renderer.render(res, ERROR_TEMPLATES[status], page, status).catch((renderError: unknown) => {
       res.locals.logger.error("failed to render error page", { err: renderError });
       sendPlainTextError(res);

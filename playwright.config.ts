@@ -2,7 +2,12 @@ import { randomBytes } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { parseEnv } from "node:util";
 import { defineConfig, devices } from "@playwright/test";
-import { E2E_AUDIENCE, E2E_ISSUER, e2ePublicKey } from "./test/e2e/support/tokens.js";
+import {
+  E2E_AUDIENCE,
+  E2E_ISSUER,
+  E2E_SIGN_IN_DOMAIN,
+  e2ePrivateKey,
+} from "./test/e2e/support/tokens.js";
 
 const PORT = Number(process.env.E2E_PORT ?? 3100);
 
@@ -35,6 +40,10 @@ const MIGRATED_SPECS = /migrated-.*\.spec\.ts/;
 const SIGNED_IN_PORT = Number(process.env.E2E_SIGNED_IN_PORT ?? 3102);
 const signedInBaseURL = `http://localhost:${SIGNED_IN_PORT}`;
 const SIGNED_IN_SPECS = /signed-in-.*\.spec\.ts/;
+// A mock OIDC server that the third app signs people in with, standing in
+// for Google (see test/e2e/support/serve-oidc.ts).
+const OIDC_PORT = Number(process.env.E2E_OIDC_PORT ?? 3103);
+const oidcURL = `http://localhost:${OIDC_PORT}`;
 
 export default defineConfig({
   testDir: "test/e2e",
@@ -102,10 +111,18 @@ export default defineConfig({
       },
     },
     {
+      command: "node --import tsx test/e2e/support/serve-oidc.ts",
+      url: `${oidcURL}/.well-known/openid-configuration`,
+      // Never reused: its key is made when it starts.
+      reuseExistingServer: false,
+      timeout: 30_000,
+      env: { PORT: String(OIDC_PORT) },
+    },
+    {
       // Playwright starts the servers in order, so the first has built the app.
       command: "node --import tsx test/e2e/support/serve-signed-in.ts",
       url: `${signedInBaseURL}/health`,
-      // Never reused: a server left from an earlier run has that run's public key.
+      // Never reused: a server left from an earlier run has that run's key.
       reuseExistingServer: false,
       timeout: 120_000,
       env: {
@@ -117,8 +134,13 @@ export default defineConfig({
         EDIT_MODE: "jwt",
         EDIT_JWT_ISSUER: E2E_ISSUER,
         EDIT_JWT_AUDIENCE: E2E_AUDIENCE,
-        EDIT_JWT_PUBLIC_KEY: e2ePublicKey(),
+        EDIT_JWT_PRIVATE_KEY: e2ePrivateKey(),
         PREVIEW_SIGNING_SECRET: randomBytes(32).toString("hex"),
+        SIGN_IN_ISSUER: oidcURL,
+        SIGN_IN_CLIENT_ID: "gds-hub-e2e",
+        SIGN_IN_CLIENT_SECRET: randomBytes(32).toString("hex"),
+        SIGN_IN_ALLOWED_DOMAINS: E2E_SIGN_IN_DOMAIN,
+        HUB_URL: signedInBaseURL,
       },
     },
     {

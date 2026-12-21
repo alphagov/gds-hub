@@ -355,6 +355,8 @@ export interface EditIndexViewModel extends ListingViewModel {
   readonly description: string;
   /** The link to manage who can edit. Only for admins. */
   readonly manageMembers: LinkItem | null;
+  /** Where the sign-out form posts, when the app signs people in. */
+  readonly signOutAction: string | null;
 }
 
 /** A kind of record's list, with a link to add one. */
@@ -449,6 +451,34 @@ export interface MembersViewModel extends PageViewModel {
   readonly name: Readonly<Record<string, unknown>>;
   /** Parameters for govukRadios. */
   readonly role: Readonly<Record<string, unknown>>;
+  /** Null when the app has no audit log to show. */
+  readonly auditLog: LinkItem | null;
+}
+
+/** One row of the audit log: a change to a record. */
+export interface AuditRowViewModel {
+  readonly when: string;
+  /** The type of record and its name, for example "Tool: Slack". */
+  readonly record: string;
+  /** "Created", "Changed" or "Deleted". */
+  readonly action: string;
+  readonly by: string;
+  readonly link: LinkItem;
+}
+
+/** Every change to any record, newest first. */
+export interface AuditLogViewModel extends PageViewModel {
+  readonly rows: readonly AuditRowViewModel[];
+  readonly emptyText: string;
+  readonly pagination: PaginationViewModel | null;
+}
+
+/** One change, and each field's value before and after it. */
+export interface AuditEntryViewModel extends CataloguePageViewModel {
+  readonly summary: readonly SummaryRow[];
+  /** Field name, value before and value after, as plain text. */
+  readonly fields: readonly (readonly [string, string, string])[];
+  readonly back: LinkItem;
 }
 
 /** The page for changing one person's role. */
@@ -478,6 +508,14 @@ export interface ErrorViewModel extends PageViewModel {
   readonly requestId?: string;
   /** On the 403 page: the person is signed in, and should ask a Hub admin for access. */
   readonly askAnAdmin?: boolean;
+  /** On the 403 page for a signed-in person, when the app signs people in: where the sign-out form posts. */
+  readonly signOutAction?: string;
+  /** On the 401 page, when the app can sign people in: where to sign in and come back. */
+  readonly signInHref?: string;
+}
+
+export interface SignedOutViewModel extends PageViewModel {
+  readonly signInHref: string;
 }
 
 export interface Views {
@@ -503,6 +541,9 @@ export interface Views {
   "admin/members.njk": MembersViewModel;
   "admin/change-role.njk": ChangeRoleViewModel;
   "admin/remove.njk": RemoveMemberViewModel;
+  "pages/signed-out.njk": SignedOutViewModel;
+  "admin/audit-log.njk": AuditLogViewModel;
+  "admin/audit-entry.njk": AuditEntryViewModel;
   "errors/401.njk": ErrorViewModel;
   "errors/403.njk": ErrorViewModel;
   "errors/404.njk": ErrorViewModel;

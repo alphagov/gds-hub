@@ -1,0 +1,41 @@
+{# Every change to any record, newest first, a page at a time. Only admins reach it. #}
+{% extends "layouts/catalogue.njk" %}
+{% from "govuk/components/pagination/macro.njk" import govukPagination %}
+{% from "govuk/components/table/macro.njk" import govukTable %}
+
+{% block body %}
+  {% if page.rows | length %}
+    {% set rows = [] %}
+    {% for row in page.rows %}
+      {% set link %}<a class="govuk-link" href="{{ row.link.href }}">{{ row.link.text }}<span class="govuk-visually-hidden"> to {{ row.record }} at {{ row.when }}</span></a>{% endset %}
+      {% set rows = (rows.push([
+        { text: row.when },
+        { text: row.record },
+        { text: row.action },
+        { text: row.by },
+        { html: link }
+      ]), rows) %}
+    {% endfor %}
+    {{ govukTable({
+      caption: "Changes, newest first",
+      captionClasses: "govuk-visually-hidden",
+      head: [
+        { text: "When" },
+        { text: "Record" },
+        { text: "Change" },
+        { text: "By" },
+        { html: '<span class="govuk-visually-hidden">Details</span>' }
+      ],
+      rows: rows
+    }) }}
+  {% else %}
+    <p class="govuk-body">{{ page.emptyText }}</p>
+  {% endif %}
+  {% if page.pagination %}
+    {{ govukPagination({
+      items: page.pagination.items,
+      previous: page.pagination.previous,
+      next: page.pagination.next
+    }) }}
+  {% endif %}
+{% endblock %}

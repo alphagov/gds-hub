@@ -160,20 +160,21 @@ The migration loads the current Hub's built HTML and YAML data files into the da
 
 All configuration comes from environment variables. The app checks them when it starts. If a value is missing or invalid, it lists every problem and refuses to start.
 
-| Variable                                                               | Default       | Description                                                                                                                                           |
-| ---------------------------------------------------------------------- | ------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `NODE_ENV`                                                             | `development` | `development`, `test` or `production`                                                                                                                 |
-| `PORT`                                                                 | `3000`        | Port the app listens on                                                                                                                               |
-| `LOG_LEVEL`                                                            | `info`        | `debug`, `info`, `warn` or `error`                                                                                                                    |
-| `APP_VERSION`                                                          | `dev`         | Version reported by `/health`                                                                                                                         |
-| `DATABASE_URL`                                                         | none          | Required. A `postgres://` or `postgresql://` connection URL                                                                                           |
-| `DATABASE_HOST`, `DATABASE_NAME`, `DATABASE_USER`, `DATABASE_PASSWORD` | none          | Instead of `DATABASE_URL`, set all four (ECS passes them). The app builds the URL and verifies the server certificate                                 |
-| `DATABASE_PORT`                                                        | `5432`        | Port for the database parts                                                                                                                           |
-| `EDIT_MODE`                                                            | `off`         | `off`, `test` or `jwt`. See [Editing](#editing-in-test-mode)                                                                                          |
-| `ALLOW_UNAUTHENTICATED_EDITING`                                        | none          | `yes`. Also needed for `EDIT_MODE=test` when `NODE_ENV=production`                                                                                    |
-| `TRUST_PROXY_HOPS`                                                     | `0`           | Number of proxies in front of the app, a whole number from 0. Set it to `2` behind CloudFront and the load balancer so `req.ip` is the client address |
-| `PREVIEW_SIGNING_SECRET`                                               | none          | At least 32 characters. Needed when `EDIT_MODE` is `test` or `jwt`                                                                                    |
-| `EDIT_JWT_PUBLIC_KEY`, `EDIT_JWT_ISSUER`, `EDIT_JWT_AUDIENCE`          | none          | Needed when `EDIT_MODE=jwt`: the sign-in token's public key (PEM), issuer and audience. See [docs/editing.md](docs/editing.md)                        |
+| Variable                                                                           | Default       | Description                                                                                                                                           |
+| ---------------------------------------------------------------------------------- | ------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `NODE_ENV`                                                                         | `development` | `development`, `test` or `production`                                                                                                                 |
+| `PORT`                                                                             | `3000`        | Port the app listens on                                                                                                                               |
+| `LOG_LEVEL`                                                                        | `info`        | `debug`, `info`, `warn` or `error`                                                                                                                    |
+| `APP_VERSION`                                                                      | `dev`         | Version reported by `/health`                                                                                                                         |
+| `DATABASE_URL`                                                                     | none          | Required. A `postgres://` or `postgresql://` connection URL                                                                                           |
+| `DATABASE_HOST`, `DATABASE_NAME`, `DATABASE_USER`, `DATABASE_PASSWORD`             | none          | Instead of `DATABASE_URL`, set all four (ECS passes them). The app builds the URL and verifies the server certificate                                 |
+| `DATABASE_PORT`                                                                    | `5432`        | Port for the database parts                                                                                                                           |
+| `EDIT_MODE`                                                                        | `off`         | `off`, `test` or `jwt`. See [Editing](#editing-in-test-mode)                                                                                          |
+| `ALLOW_UNAUTHENTICATED_EDITING`                                                    | none          | `yes`. Also needed for `EDIT_MODE=test` when `NODE_ENV=production`                                                                                    |
+| `TRUST_PROXY_HOPS`                                                                 | `0`           | Number of proxies in front of the app, a whole number from 0. Set it to `2` behind CloudFront and the load balancer so `req.ip` is the client address |
+| `PREVIEW_SIGNING_SECRET`                                                           | none          | At least 32 characters. Needed when `EDIT_MODE` is `test` or `jwt`                                                                                    |
+| `EDIT_JWT_PRIVATE_KEY`, `EDIT_JWT_ISSUER`, `EDIT_JWT_AUDIENCE`                     | none          | Needed when `EDIT_MODE=jwt`: the key that signs the `HUB_SESSION` cookie (PEM), and its issuer and audience. See [docs/editing.md](docs/editing.md)   |
+| `SIGN_IN_CLIENT_ID`, `SIGN_IN_CLIENT_SECRET`, `SIGN_IN_ALLOWED_DOMAINS`, `HUB_URL` | none          | Google sign-in, with `EDIT_MODE=jwt`. All or none. See [docs/editing.md](docs/editing.md)                                                             |
 
 Docker Compose also reads these from `.env`:
 
@@ -185,6 +186,7 @@ Docker Compose also reads these from `.env`:
 | `ALLOW_UNAUTHENTICATED_EDITING` | blank   | Passed to the app container. Needed as well as `EDIT_MODE=test`   |
 | `PREVIEW_SIGNING_SECRET`        | blank   | Passed to the app container. Needed as well as `EDIT_MODE=test`   |
 | `EDIT_JWT_*`                    | blank   | Passed to the app container. Needed as well as `EDIT_MODE=jwt`    |
+| `SIGN_IN_*`, `HUB_URL`          | blank   | Passed to the app container. Google sign-in                       |
 
 The app container only gets the variables listed in `docker-compose.yml`, so a new setting in `.env` has no effect in Docker until it is added there.
 
@@ -196,25 +198,26 @@ Editing in the browser is off by default: every `/edit` address gives page not f
 
 Use it only where access is already limited, such as behind the WAF IP allow-list, until editors are verified. Any other value of `EDIT_MODE` stops the app starting, and so does `EDIT_MODE=test` in production unless `ALLOW_UNAUTHENTICATED_EDITING=yes` is also set.
 
-`EDIT_MODE=jwt` checks the sign-in token in the `TOKEN` cookie on every edit and admin request, and only lets editors and admins in. Admins manage who can edit at `/admin/members`. To try it locally, run `npm run dev:token -- eden.editor@example.com` and follow what it prints. The token spec, the roles, `dev:token` and `grant-admin` are in [docs/editing.md](docs/editing.md), as is how to add an editable kind of record.
+`EDIT_MODE=jwt` checks the sign-in token in the `HUB_SESSION` cookie on every edit and admin request, and only lets editors and admins in. With the `SIGN_IN_*` settings, people sign in with Google at `/sign-in`. Admins manage who can edit at `/admin/members`. To try it locally, sign in with the mock Google server (`npm run dev:mock-sign-in`) or a real Google client, or set the cookie with `npm run dev:token`. The steps are in [docs/editing.md](docs/editing.md#try-it-locally). The token spec, the roles, `dev:token` and `grant-admin` are in [docs/editing.md](docs/editing.md), as is how to add an editable kind of record.
 
 Every edit form has a Preview button. It shows the real page with what you typed, and saves nothing. From the preview you can save and publish, or go back and keep editing. The typed values travel in a signed payload that lasts 30 minutes and only works for the actor and record it was made for, so `PREVIEW_SIGNING_SECRET` must be set whenever `EDIT_MODE=test`. In test mode everyone is the same actor, so a copied payload works for anyone until editors are verified.
 
 ## Scripts
 
-| Command               | What it does                                                                                      |
-| --------------------- | ------------------------------------------------------------------------------------------------- |
-| `npm run dev`         | Starts the app in watch mode                                                                      |
-| `npm run build`       | Compiles TypeScript from `src/` to `dist/`                                                        |
-| `npm start`           | Runs the compiled app from `dist/`                                                                |
-| `npm run lint`        | Runs ESLint and checks formatting with Prettier                                                   |
-| `npm run format`      | Fixes formatting with Prettier                                                                    |
-| `npm run typecheck`   | Type-checks the app, the tests, the CI scripts and the config files                               |
-| `npm test`            | Runs the Vitest unit tests                                                                        |
-| `npm run test:e2e`    | Builds the app, starts it on ports 3100 to 3102 and runs Playwright tests                         |
-| `npm run db:reset`    | Sets up the local database with migrations and sample data                                        |
-| `npm run dev:token`   | Prints a local sign-in token for `EDIT_MODE=jwt`. See [docs/editing.md](docs/editing.md)          |
-| `npm run grant-admin` | Makes someone an admin, for the first admin in a database. See [docs/editing.md](docs/editing.md) |
+| Command                    | What it does                                                                                      |
+| -------------------------- | ------------------------------------------------------------------------------------------------- |
+| `npm run dev`              | Starts the app in watch mode                                                                      |
+| `npm run build`            | Compiles TypeScript from `src/` to `dist/`                                                        |
+| `npm start`                | Runs the compiled app from `dist/`                                                                |
+| `npm run lint`             | Runs ESLint and checks formatting with Prettier                                                   |
+| `npm run format`           | Fixes formatting with Prettier                                                                    |
+| `npm run typecheck`        | Type-checks the app, the tests, the CI scripts and the config files                               |
+| `npm test`                 | Runs the Vitest unit tests                                                                        |
+| `npm run test:e2e`         | Builds the app, starts it on ports 3100 to 3102 and runs Playwright tests                         |
+| `npm run db:reset`         | Sets up the local database with migrations and sample data                                        |
+| `npm run dev:token`        | Prints a local sign-in token for `EDIT_MODE=jwt`. See [docs/editing.md](docs/editing.md)          |
+| `npm run dev:mock-sign-in` | Starts a mock Google sign-in server on `localhost:9400`. See [docs/editing.md](docs/editing.md)   |
+| `npm run grant-admin`      | Makes someone an admin, for the first admin in a database. See [docs/editing.md](docs/editing.md) |
 
 The other database commands are in [Database](#database). The `migrate:*` and `check:no-migration-data` commands are in [docs/migration.md](docs/migration.md). `npm run check:no-aws-identifiers` fails if a file holds an AWS account ID in an ARN or an ECR registry address; CI and the pre-commit hook run it.
 

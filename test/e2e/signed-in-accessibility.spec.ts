@@ -13,13 +13,28 @@ async function expectNoViolations(page: Page): Promise<void> {
 }
 
 test("the sign in page has no accessibility problems", async ({ page }) => {
-  await page.goto("/edit");
+  await page.goto("/sign-in/callback");
+  await expectNoViolations(page);
+});
+
+test("the signed out page has no accessibility problems", async ({ page }) => {
+  await page.goto("/sign-out");
   await expectNoViolations(page);
 });
 
 test("the ask an admin page has no accessibility problems", async ({ page, context }) => {
   await signInAs(context, test.info().project.use.baseURL ?? "", SEED_PEOPLE.viewer);
   await page.goto("/edit");
+  await expectNoViolations(page);
+});
+
+test("the edit page with the sign-out button has no accessibility problems", async ({
+  page,
+  context,
+}) => {
+  await signInAs(context, test.info().project.use.baseURL ?? "", SEED_PEOPLE.editor);
+  await page.goto("/edit");
+  await expect(page.getByRole("button", { name: "Sign out" })).toBeVisible();
   await expectNoViolations(page);
 });
 
@@ -43,6 +58,19 @@ test("the members pages have no accessibility problems", async ({ page, context 
     .getByRole("row")
     .filter({ hasText: SEED_PEOPLE.editor.email })
     .getByRole("link", { name: /Remove/ })
+    .click();
+  await expectNoViolations(page);
+});
+
+test("the audit log pages have no accessibility problems", async ({ page, context }) => {
+  await signInAs(context, test.info().project.use.baseURL ?? "", SEED_PEOPLE.admin);
+
+  await page.goto("/admin/audit");
+  await expectNoViolations(page);
+
+  await page
+    .getByRole("link", { name: /View change/ })
+    .first()
     .click();
   await expectNoViolations(page);
 });

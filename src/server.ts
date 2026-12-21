@@ -4,6 +4,8 @@ import type { EditorIdentityProvider } from "./editing/editor-identity.js";
 import { createJwtIdentity } from "./editing/jwt-identity.js";
 import { createJwtVerifier } from "./editing/jwt-verifier.js";
 import { createPreviewSigner } from "./editing/preview-signing.js";
+import { createOidcProvider } from "./editing/sign-in/oidc-provider.js";
+import { createSession } from "./editing/sign-in/session.js";
 import { createTestModeIdentity } from "./editing/test-mode.js";
 import { createJsonLogger } from "./lib/logger.js";
 import { connectRepositories } from "./repositories/index.js";
@@ -14,6 +16,7 @@ import { createEditService } from "./services/editing/edit-service.js";
 import { createContentService } from "./services/content/content-service.js";
 import { createSearchService } from "./services/search/search-service.js";
 import { createRedirectService } from "./services/redirects/redirect-service.js";
+import { SIGN_IN_CALLBACK_PATH } from "./routes/sign-in.js";
 
 const SHUTDOWN_TIMEOUT_MS = 10_000;
 
@@ -63,8 +66,8 @@ const audit = createAuditService(database.repositories);
 
 /**
  * Who is editing. Test mode doesn't check: everyone is the same unverified
- * editor. JWT mode verifies the Lambda@Edge token on every request and reads
- * the person's role from `users` (see docs/editing.md).
+ * editor. JWT mode verifies the HUB_SESSION cookie on every request and reads the
+ * person's role from `users` (see docs/editing.md).
  */
 function identityFor(settings: Exclude<Config, { editMode: "off" }>): EditorIdentityProvider {
   return settings.editMode === "jwt"
@@ -73,6 +76,34 @@ function identityFor(settings: Exclude<Config, { editMode: "off" }>): EditorIden
         users: database.repositories.users,
       })
     : createTestModeIdentity();
+}
+
+/** Sign-in with Google, when it is set. The session is the HUB_SESSION cookie, signed by the app. */
+function signInFor(settings: Exclude<Config, { editMode: "off" }>) {
+  if (settings.editMode !== "jwt" || settings.jwt.signIn === undefined) return {};
+  const { jwt } = settings;
+  const signIn = settings.jwt.signIn;
+  const secure = new URL(signIn.hubUrl).protocol === "https:";
+  return {
+    signIn: {
+      provider: createOidcProvider({
+        issuer: signIn.issuer,
+        clientId: signIn.clientId,
+        clientSecret: signIn.clientSecret,
+        redirectUri: new URL(SIGN_IN_CALLBACK_PATH, signIn.hubUrl).toString(),
+        allowedDomains: signIn.allowedDomains,
+        // Google only sets hd for accounts that GDS manages.
+        domainClaim: "hd",
+      }),
+      session: createSession({
+        privateKey: jwt.privateKey,
+        issuer: jwt.issuer,
+        audience: jwt.audience,
+        secure,
+      }),
+      secure,
+    },
+  };
 }
 
 // Editing is off unless EDIT_MODE says otherwise.
@@ -84,7 +115,20 @@ const editing =
         service: createEditService(database.repositories),
         previewSigner: createPreviewSigner({ secret: config.previewSigningSecret }),
         members: createMemberAdminService(database.repositories),
+        audit,
+        ...signInFor(config),
       };
+// A wrong issuer, or a provider that can't be reached, is logged now rather
+// than found at the first sign-in. The app still starts, so read pages keep
+// working; each sign-in tries the provider again.
+editing?.signIn?.provider.check().then(
+  () => {
+    logger.info("sign-in provider is ready");
+  },
+  (err: unknown) => {
+    logger.error("sign-in provider check failed: sign-in won't work until it passes", { err });
+  },
+);
 if (config.editMode === "test") {
   logger.warn(
     "editing is on in test mode: nobody is signed in and changes are recorded as unverified",

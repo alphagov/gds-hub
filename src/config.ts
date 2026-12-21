@@ -1,9 +1,20 @@
 import { z } from "zod";
-import { JwtKeyError, parseRsaPublicKey } from "./editing/jwt-verifier.js";
+import { parseRsaPrivateKey } from "./editing/jwt-signer.js";
+import { JwtKeyError } from "./editing/jwt-verifier.js";
 
 const LOG_LEVELS = ["debug", "info", "warn", "error"] as const;
 const EDIT_MODES = ["off", "test", "jwt"] as const;
-const JWT_SETTINGS = ["EDIT_JWT_PUBLIC_KEY", "EDIT_JWT_ISSUER", "EDIT_JWT_AUDIENCE"] as const;
+const JWT_SETTINGS = ["EDIT_JWT_PRIVATE_KEY", "EDIT_JWT_ISSUER", "EDIT_JWT_AUDIENCE"] as const;
+const SIGN_IN_SETTINGS = [
+  "SIGN_IN_CLIENT_ID",
+  "SIGN_IN_CLIENT_SECRET",
+  "SIGN_IN_ALLOWED_DOMAINS",
+  "HUB_URL",
+] as const;
+/** Google, unless SIGN_IN_ISSUER says otherwise (the tests use a local mock). */
+const DEFAULT_SIGN_IN_ISSUER = "https://accounts.google.com";
+const DOMAIN = /^(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}$/;
+const LOCAL_HOSTS: ReadonlySet<string> = new Set(["localhost", "127.0.0.1"]);
 
 const configSchema = z.object({
   NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
@@ -23,9 +34,14 @@ const configSchema = z.object({
   DATABASE_USER: z.string().min(1).optional(),
   DATABASE_PASSWORD: z.string().min(1).optional(),
   PREVIEW_SIGNING_SECRET: z.string().min(32, "must be at least 32 characters").optional(),
-  EDIT_JWT_PUBLIC_KEY: z.string().optional(),
+  EDIT_JWT_PRIVATE_KEY: z.string().optional(),
   EDIT_JWT_ISSUER: z.string().min(1).optional(),
   EDIT_JWT_AUDIENCE: z.string().min(1).optional(),
+  SIGN_IN_ISSUER: z.url().optional(),
+  SIGN_IN_CLIENT_ID: z.string().min(1).optional(),
+  SIGN_IN_CLIENT_SECRET: z.string().min(1).optional(),
+  SIGN_IN_ALLOWED_DOMAINS: z.string().optional(),
+  HUB_URL: z.url().optional(),
 });
 
 const DATABASE_PARTS = [
@@ -37,19 +53,33 @@ const DATABASE_PARTS = [
 
 export type LogLevel = (typeof LOG_LEVELS)[number];
 
-/** How the app checks the Lambda@Edge token. */
+/** How the app signs and checks the HUB_SESSION cookie. */
 export interface JwtConfig {
-  /** The Lambda@Edge public key, as PEM. Never a private key. */
+  /** Signs the HUB_SESSION cookie when someone signs in, as PEM. */
+  readonly privateKey: string;
+  /** Checks the HUB_SESSION cookie, as PEM. Made from the private key. */
   readonly publicKey: string;
   readonly issuer: string;
   readonly audience: string;
+  /** Sign-in with an OIDC provider (Google). Without it, nobody can sign in in the browser. */
+  readonly signIn?: SignInConfig;
+}
+
+/** The OIDC provider that people sign in with. */
+export interface SignInConfig {
+  readonly issuer: string;
+  readonly clientId: string;
+  readonly clientSecret: string;
+  /** Lower case. Only people with an email address in one of these can sign in. */
+  readonly allowedDomains: readonly string[];
+  /** The Hub's address as people see it, such as https://hub.example.gov.uk. The callback is made from it. */
+  readonly hubUrl: string;
 }
 
 /**
  * Whether people can edit in the browser. "test" switches on editing without
- * checking who is signed in, for releases before sign-in is delivered. "jwt"
- * checks the Lambda@Edge token and the person's role on every request. Both
- * need the secret that signs previews.
+ * checking who is signed in. "jwt" checks the HUB_SESSION cookie and the person's
+ * role on every request. Both need the secret that signs previews.
  */
 type EditingConfig =
   | {
@@ -133,6 +163,12 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
 
 /** The editing settings, or a ConfigError naming every one that is missing or wrong. */
 function editingConfig(data: ParsedEnv): EditingConfig {
+  const signInGiven = [...SIGN_IN_SETTINGS, "SIGN_IN_ISSUER" as const].filter(
+    (name) => data[name] !== undefined,
+  );
+  if (data.EDIT_MODE !== "jwt" && signInGiven.length > 0) {
+    throw new ConfigError(signInGiven.map((name) => `${name}: only used when EDIT_MODE is jwt`));
+  }
   if (data.EDIT_MODE === "off") return { editMode: "off" };
 
   const issues: string[] = [];
@@ -143,16 +179,18 @@ function editingConfig(data: ParsedEnv): EditingConfig {
     for (const name of JWT_SETTINGS) {
       if (data[name] === undefined) issues.push(`${name}: needed when EDIT_MODE is jwt`);
     }
-    if (data.EDIT_JWT_PUBLIC_KEY !== undefined) {
-      try {
-        parseRsaPublicKey(data.EDIT_JWT_PUBLIC_KEY);
-      } catch (error) {
-        // The message describes the key's type, never its value.
-        if (!(error instanceof JwtKeyError)) throw error;
-        issues.push(`EDIT_JWT_PUBLIC_KEY: ${error.message}`);
-      }
+  }
+  let keys: { privateKey: string; publicKey: string } | undefined;
+  if (data.EDIT_MODE === "jwt" && data.EDIT_JWT_PRIVATE_KEY !== undefined) {
+    try {
+      keys = parseRsaPrivateKey(data.EDIT_JWT_PRIVATE_KEY);
+    } catch (error) {
+      // The message describes the key's type, never its value.
+      if (!(error instanceof JwtKeyError)) throw error;
+      issues.push(`EDIT_JWT_PRIVATE_KEY: ${error.message}`);
     }
   }
+  const signIn = signInGiven.length > 0 ? signInConfig(data, issues) : undefined;
   if (issues.length > 0) throw new ConfigError(issues);
 
   const previewSigningSecret = data.PREVIEW_SIGNING_SECRET ?? "";
@@ -161,11 +199,61 @@ function editingConfig(data: ParsedEnv): EditingConfig {
     editMode: "jwt",
     previewSigningSecret,
     jwt: {
-      publicKey: data.EDIT_JWT_PUBLIC_KEY ?? "",
+      privateKey: keys?.privateKey ?? "",
+      publicKey: keys?.publicKey ?? "",
       issuer: data.EDIT_JWT_ISSUER ?? "",
       audience: data.EDIT_JWT_AUDIENCE ?? "",
+      ...(signIn === undefined ? {} : { signIn }),
     },
   };
+}
+
+/**
+ * The sign-in settings. Adds a message to `issues` for each one that is
+ * missing or wrong. The messages never include a value.
+ */
+function signInConfig(data: ParsedEnv, issues: string[]): SignInConfig | undefined {
+  const before = issues.length;
+  for (const name of SIGN_IN_SETTINGS) {
+    if (data[name] === undefined) issues.push(`${name}: needed when sign-in is set`);
+  }
+  const issuer = data.SIGN_IN_ISSUER ?? DEFAULT_SIGN_IN_ISSUER;
+  if (!secureUrl(issuer, data.NODE_ENV)) {
+    issues.push("SIGN_IN_ISSUER: must be an https address");
+  } else if (/[/?#]$|[?#]/.test(issuer)) {
+    // The issuer must match the provider's exactly, so a trailing slash breaks sign-in.
+    issues.push("SIGN_IN_ISSUER: must have no trailing slash, query or fragment");
+  }
+  if (data.HUB_URL !== undefined) {
+    const hub = new URL(data.HUB_URL);
+    if (!secureUrl(data.HUB_URL, data.NODE_ENV) || hub.pathname !== "/" || hub.search !== "") {
+      issues.push("HUB_URL: must be the Hub's https address, with no path");
+    }
+  }
+  const allowedDomains = (data.SIGN_IN_ALLOWED_DOMAINS ?? "")
+    .split(",")
+    .map((domain) => domain.trim().toLowerCase())
+    .filter((domain) => domain !== "");
+  if (data.SIGN_IN_ALLOWED_DOMAINS !== undefined) {
+    if (allowedDomains.length === 0 || !allowedDomains.every((domain) => DOMAIN.test(domain))) {
+      issues.push("SIGN_IN_ALLOWED_DOMAINS: must be one or more domains, separated by commas");
+    }
+  }
+  if (issues.length > before) return undefined;
+  return {
+    issuer,
+    clientId: data.SIGN_IN_CLIENT_ID ?? "",
+    clientSecret: data.SIGN_IN_CLIENT_SECRET ?? "",
+    allowedDomains,
+    hubUrl: new URL(data.HUB_URL ?? "").origin,
+  };
+}
+
+/** True for https. Plain http is only allowed to this machine, and never in production. */
+function secureUrl(value: string, nodeEnv: ParsedEnv["NODE_ENV"]): boolean {
+  const url = new URL(value);
+  if (url.protocol === "https:") return true;
+  return url.protocol === "http:" && nodeEnv !== "production" && LOCAL_HOSTS.has(url.hostname);
 }
 
 type ParsedEnv = z.infer<typeof configSchema>;
