@@ -21,6 +21,7 @@
   - `POST /internal/content-sync`:
     - It reads a `Bearer` token from `Authorization` and never reads the body. Every response is `Cache-Control: no-store`.
     - Responses: 401 for any token refusal, the same for all; 202 with the run ID; 409 for a used token; 422 with the reason for a refused manifest; 503 with `Retry-After` when S3 can't be read.
+    - It is rate limited with `express-rate-limit`: 30 requests a minute for each client address, counted in memory on each instance. Over the limit it answers 429 with `Retry-After`, before the token is checked.
     - It is only mounted when every `CONTENT_SYNC_*` setting is given; otherwise it is page not found.
   - **Token check:** ES256 through `node:crypto` only, with a fixed `kid`, `iss` and `aud`, at most five minutes' lifetime, a 30-second clock allowance, and the manifest key and SHA-256 in the claims.
   - **Service:**

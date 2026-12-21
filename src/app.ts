@@ -18,7 +18,7 @@ import { presentContents } from "./presenters/contents.js";
 import { adminRouter } from "./routes/admin.js";
 import { assetsRouter } from "./routes/assets.js";
 import { catalogueRouter } from "./routes/catalogue.js";
-import { contentSyncRouter } from "./routes/content-sync.js";
+import { contentSyncRouter, type ContentSyncRateLimit } from "./routes/content-sync.js";
 import { contentRouter } from "./routes/content.js";
 import { editRouter } from "./routes/edit.js";
 import { healthRouter } from "./routes/health.js";
@@ -86,6 +86,8 @@ export interface AppDependencies {
     /** Checks the Lambda's KMS-signed token. */
     verifier: SyncTokenVerifier;
     service: Pick<ContentSyncService, "accept">;
+    /** Requests allowed per client address. The route has its own default. */
+    rateLimit?: ContentSyncRateLimit;
   };
 }
 
@@ -135,7 +137,10 @@ export function createApp({
   app.use(assetsRouter());
   app.use(healthRouter(config.version));
   if (contentSync !== undefined) {
-    app.use(contentSyncRouter(contentSync.verifier, contentSync.service));
+    // Called by the sync Lambda, which carries a token instead of a sign-in.
+    app.use(
+      contentSyncRouter(contentSync.verifier, contentSync.service, logger, contentSync.rateLimit),
+    );
   }
   if (editing?.signIn !== undefined) {
     const { provider, session, secure } = editing.signIn;
