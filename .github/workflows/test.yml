@@ -34,17 +34,8 @@ jobs:
           # Don't leave the workflow token in .git/config for later steps.
           persist-credentials: false
 
-      # The Node version is read from "engines.node" in package.json, so CI
-      # always matches the repo definition (and the node:<version> Docker image).
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version-file: package.json
-          cache: npm
-
-      # --ignore-scripts stops dependency install scripts running in CI, as in
-      # the Dockerfile. The only packages with scripts are esbuild (binary check,
-      # not needed) and fsevents (macOS only).
-      - run: npm ci --ignore-scripts
+      # Node from package.json, and node_modules from the cache or npm ci.
+      - uses: ./.github/actions/setup-node-modules
       - run: npm run lint
       - run: npm run typecheck
 
@@ -93,12 +84,7 @@ jobs:
           # Don't leave the workflow token in .git/config for later steps.
           persist-credentials: false
 
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version-file: package.json
-          cache: npm
-
-      - run: npm ci --ignore-scripts
+      - uses: ./.github/actions/setup-node-modules
       - run: npm test
 
   e2e:
@@ -125,18 +111,40 @@ jobs:
           # Don't leave the workflow token in .git/config for later steps.
           persist-credentials: false
 
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version-file: package.json
-          cache: npm
-
-      - run: npm ci --ignore-scripts
+      - uses: ./.github/actions/setup-node-modules
 
       # Installs the browser build that matches the locked @playwright/test
       # version. Chromium only for now; add others if playwright.config.ts
-      # gains more projects.
+      # gains more projects. Every project runs headless, so only Chromium's
+      # headless shell is needed, not the full browser.
+      #
+      # The browser is cached by Playwright version. The system libraries it
+      # needs are installed with apt outside the cache, so they're installed
+      # on every run, cached or not.
+      - name: Read the Playwright version
+        id: playwright
+        run: echo "version=$(node -p "require('./node_modules/@playwright/test/package.json').version")" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        id: playwright-cache
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ runner.arch }}-${{ steps.playwright.outputs.version }}-chromium-headless-shell
+
       - name: Install Playwright browser
-        run: npx playwright install --with-deps chromium
+        if: steps.playwright-cache.outputs.cache-hit != 'true'
+        run: npx playwright install --with-deps --only-shell chromium
+
+      # Saved straight after the install, before the tests run.
+      - if: steps.playwright-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: ${{ steps.playwright-cache.outputs.cache-primary-key }}
+
+      - name: Install the browser's system libraries
+        if: steps.playwright-cache.outputs.cache-hit == 'true'
+        run: npx playwright install-deps chromium
 
       # The read pages show the synthetic seed data, so the e2e database needs
       # the migrations and the seed. db:seed refuses a database that has data.
