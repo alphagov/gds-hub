@@ -40,10 +40,11 @@ export interface AuditLogRepository {
   /** Changes to one record, newest first. */
   historyFor(entityType: EntityType, entityId: number, limit: number): Promise<AuditEntry[]>;
   /**
-   * The latest change to the record with this slug, found in the same query as
-   * the record's id, so a read page can ask for it alongside the record itself.
+   * The latest `limit` changes to the record with this slug, newest first, found
+   * in the same query as the record's id, so a read page can ask for them
+   * alongside the record itself.
    */
-  latestBySlug(entityType: SluggedEntityType, slug: string): Promise<AuditEntry | undefined>;
+  historyBySlug(entityType: SluggedEntityType, slug: string, limit: number): Promise<AuditEntry[]>;
   /** Changes to any record, newest first, optionally only for some types of record. */
   recent(
     limit: number,
@@ -139,14 +140,10 @@ export function createAuditLogRepository(executor: Executor): AuditLogRepository
     historyFor: (entityType, entityId, limit) =>
       read(and(eq(auditLog.entityType, entityType), eq(auditLog.entityId, entityId)), limit),
 
-    latestBySlug: async (entityType, slug) => {
+    historyBySlug: (entityType, slug, limit) => {
       const table = SLUG_TABLES[entityType];
       const id = executor.select({ id: table.id }).from(table).where(eq(table.slug, slug));
-      const [latest] = await read(
-        and(eq(auditLog.entityType, entityType), inArray(auditLog.entityId, id)),
-        1,
-      );
-      return latest;
+      return read(and(eq(auditLog.entityType, entityType), inArray(auditLog.entityId, id)), limit);
     },
 
     recent: (limit, entityTypes, offset) => {

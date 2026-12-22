@@ -1,10 +1,11 @@
 import type { Request, RequestHandler } from "express";
 import { HttpError } from "../lib/http-error.js";
 import type { Renderer } from "../lib/render.js";
+import { presentChangeHistory } from "../presenters/change-history.js";
 import { presentLastEdited } from "../presenters/last-edited.js";
 import type { SluggedEntityType } from "../repositories/index.js";
-import type { AuditService } from "../services/audit/audit-service.js";
-import type { LastEditedViewModel, PageViewModel, ViewName, Views } from "../view-models.js";
+import { lastUpdatedFrom, type AuditService } from "../services/audit/audit-service.js";
+import type { PageViewModel, ViewName, Views } from "../view-models.js";
 
 // Helpers the routers share.
 
@@ -42,27 +43,37 @@ export function page<T extends ViewName>(
   };
 }
 
-/** Finds when a record last changed. Undefined when the app has no audit service. */
-export type LastEditedLookup = Pick<AuditService, "lastUpdatedBySlug"> | undefined;
+/** How many changes a read page lists in its change history. */
+export const PAGE_HISTORY_LIMIT = 20;
+
+/** Finds a record's changes. Undefined when the app has no audit service. */
+export type RecordHistoryLookup = Pick<AuditService, "historyBySlug"> | undefined;
+
+/** "Last edited by" and the change history for a read page. */
+export type RecordHistory = Pick<PageViewModel, "lastEdited" | "changeHistory">;
 
 /**
- * "Last edited by" for the record with this slug, or undefined when the app
- * has no audit service. It is found by slug, not id, so a page can run it
- * alongside the record's own query instead of waiting for the record first.
+ * "Last edited by" and the change history for the record with this slug, or
+ * undefined when the app has no audit service. Found by slug, not id, so a
+ * page can run it alongside the record's own query instead of waiting for it.
  */
-export async function lastEditedOf(
-  lookup: LastEditedLookup,
+export async function recordHistoryOf(
+  lookup: RecordHistoryLookup,
   entityType: SluggedEntityType,
   slug: string,
-): Promise<LastEditedViewModel | null | undefined> {
+): Promise<RecordHistory | undefined> {
   if (lookup === undefined) return undefined;
-  return presentLastEdited(await lookup.lastUpdatedBySlug(entityType, slug));
+  const entries = await lookup.historyBySlug(entityType, slug, { limit: PAGE_HISTORY_LIMIT });
+  return {
+    lastEdited: presentLastEdited(lastUpdatedFrom(entries[0])),
+    changeHistory: presentChangeHistory(entityType, entries),
+  };
 }
 
-/** The page with its "Last edited by", unless the app has no audit service. */
-export function withLastEdited<V extends PageViewModel>(
+/** The page with its "Last edited by" and change history, unless the app has no audit service. */
+export function withRecordHistory<V extends PageViewModel>(
   model: V,
-  lastEdited: LastEditedViewModel | null | undefined,
+  history: RecordHistory | undefined,
 ): V {
-  return lastEdited === undefined ? model : { ...model, lastEdited };
+  return history === undefined ? model : { ...model, ...history };
 }
