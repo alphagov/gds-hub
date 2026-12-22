@@ -25,7 +25,7 @@ import {
   vendors,
 } from "../../src/db/schema/index.js";
 import { seedDatabase } from "../../src/db/seed/seed.js";
-import { APP_TABLES } from "../../src/db/tables.js";
+import { APP_TABLES, OPERATIONAL_TABLES } from "../../src/db/tables.js";
 import {
   CHECK_VIOLATION,
   createMigratedTestDatabase,
@@ -117,19 +117,23 @@ describe("a freshly migrated database", () => {
       ORDER BY table_name`);
 
     expect(result.rows.map((row) => row.table_name)).toEqual(
-      [...DATA_TABLES.map(([name]) => name), "audit_log"].sort(),
+      [
+        ...DATA_TABLES.map(([name]) => name),
+        "audit_log",
+        ...OPERATIONAL_TABLES.map((table) => getTableName(table)),
+      ].sort(),
     );
   });
 
-  it("lists every table in APP_TABLES", async () => {
+  it("lists every table in APP_TABLES or OPERATIONAL_TABLES", async () => {
     const result = await db.execute<{ table_name: string }>(sql`
       SELECT table_name FROM information_schema.tables
       WHERE table_schema = 'public' AND table_type = 'BASE TABLE'
       ORDER BY table_name`);
 
-    expect(APP_TABLES.map((table) => getTableName(table)).sort()).toEqual(
-      result.rows.map((row) => row.table_name),
-    );
+    expect(
+      [...APP_TABLES, ...OPERATIONAL_TABLES].map((table) => getTableName(table)).sort(),
+    ).toEqual(result.rows.map((row) => row.table_name));
   });
 
   it("has an audit entity type for every table except audit_log", () => {

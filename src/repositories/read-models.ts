@@ -5,6 +5,7 @@ import type {
   instances,
   pages,
   productTeamServices,
+  redirects,
   suppliers,
   tools,
   vendors,
@@ -21,6 +22,7 @@ export type InstanceRecord = typeof instances.$inferSelect;
 export type CapabilityRecord = typeof capabilities.$inferSelect;
 export type PageRecord = typeof pages.$inferSelect;
 export type ProductTeamServiceRecord = typeof productTeamServices.$inferSelect;
+export type RedirectRecord = typeof redirects.$inferSelect;
 export type BusinessUnitRecord = typeof businessUnits.$inferSelect;
 
 export interface ToolSummary {

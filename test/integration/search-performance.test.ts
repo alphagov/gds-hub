@@ -81,6 +81,12 @@ describe("search speed", () => {
     times.sort((a, b) => a - b);
     const p95 = times[Math.ceil(times.length * 0.95) - 1] ?? Infinity;
 
+    // Shown on a pass too, so the figure can be recorded in the handover.
+    const median = times[Math.floor(times.length / 2)] ?? Infinity;
+    process.stdout.write(
+      `search p95 ${p95.toFixed(1)} ms, median ${median.toFixed(1)} ms, over ${times.length} searches of ${PAGES} pages\n`,
+    );
+
     expect(p95, `p95 was ${p95.toFixed(1)} ms`).toBeLessThan(P95_LIMIT_MS);
   });
 });

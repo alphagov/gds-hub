@@ -1,6 +1,9 @@
 # A regional web ACL on the Express load balancer that allows only requests
 # carrying CloudFront's secret X-Origin-Verify header (see modules/cdn), so the
-# Express URL can't be used directly. The address allow-list and the rate limit
+# Express URL can't be used directly. The one exception is the content sync:
+# requests carrying the sync header may reach POST /internal/content-sync, and
+# nothing else. No request, from CloudFront or not, reaches any other
+# /internal path. The address allow-list and the rate limit
 # are on CloudFront's web ACL: here every request comes from a CloudFront
 # address. Express Mode doesn't output its load balancer's ARN, so the
 # association finds the load balancer by the AmazonECSManaged tag, unless
@@ -15,9 +18,139 @@ resource "aws_wafv2_web_acl" "this" {
     block {}
   }
 
+  # The content sync's Lambda, which calls the Express URL directly. Its header
+  # opens only this one path and method. The path is lower-cased first, as the
+  # app's routes ignore case.
+  dynamic "rule" {
+    # A plain flag: a sensitive value can't decide how many rules there are.
+    for_each = var.content_sync_enabled ? [1] : []
+
+    content {
+      name     = "content-sync"
+      priority = 1
+
+      action {
+        allow {}
+      }
+
+      statement {
+        and_statement {
+          statement {
+            byte_match_statement {
+              search_string         = "POST"
+              positional_constraint = "EXACTLY"
+
+              field_to_match {
+                method {}
+              }
+
+              text_transformation {
+                priority = 0
+                type     = "NONE"
+              }
+            }
+          }
+
+          statement {
+            byte_match_statement {
+              search_string         = local.content_sync_path
+              positional_constraint = "EXACTLY"
+
+              field_to_match {
+                uri_path {}
+              }
+
+              text_transformation {
+                priority = 0
+                type     = "URL_DECODE"
+              }
+
+              text_transformation {
+                priority = 1
+                type     = "NORMALIZE_PATH"
+              }
+
+              text_transformation {
+                priority = 2
+                type     = "LOWERCASE"
+              }
+            }
+          }
+
+          statement {
+            byte_match_statement {
+              search_string         = var.content_sync_header
+              positional_constraint = "EXACTLY"
+
+              field_to_match {
+                single_header {
+                  name = "x-content-sync"
+                }
+              }
+
+              text_transformation {
+                priority = 0
+                type     = "NONE"
+              }
+            }
+          }
+        }
+      }
+
+      # No sampled requests: they would show the sync header's value.
+      visibility_config {
+        cloudwatch_metrics_enabled = true
+        metric_name                = "${var.name}-content-sync"
+        sampled_requests_enabled   = false
+      }
+    }
+  }
+
+  # Every other request for /internal, whichever header it carries.
+  rule {
+    name     = "block-internal"
+    priority = 2
+
+    action {
+      block {}
+    }
+
+    statement {
+      byte_match_statement {
+        search_string         = "/internal"
+        positional_constraint = "STARTS_WITH"
+
+        field_to_match {
+          uri_path {}
+        }
+
+        text_transformation {
+          priority = 0
+          type     = "URL_DECODE"
+        }
+
+        text_transformation {
+          priority = 1
+          type     = "NORMALIZE_PATH"
+        }
+
+        text_transformation {
+          priority = 2
+          type     = "LOWERCASE"
+        }
+      }
+    }
+
+    visibility_config {
+      cloudwatch_metrics_enabled = true
+      metric_name                = "${var.name}-block-internal"
+      sampled_requests_enabled   = false
+    }
+  }
+
   rule {
     name     = "from-cloudfront"
-    priority = 1
+    priority = 3
 
     action {
       allow {}
@@ -54,6 +187,17 @@ resource "aws_wafv2_web_acl" "this" {
     metric_name                = var.name
     sampled_requests_enabled   = true
   }
+
+  lifecycle {
+    precondition {
+      condition     = !var.content_sync_enabled || var.content_sync_header != null
+      error_message = "content_sync_header must be set when content_sync_enabled is true."
+    }
+  }
+}
+
+locals {
+  content_sync_path = "/internal/content-sync"
 }
 
 data "aws_lb" "express" {
