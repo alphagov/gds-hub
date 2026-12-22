@@ -4,18 +4,152 @@
  */
 
 /*
- * The left-hand contents (views/partials/contents-navigation.njk).
- *
- * 48.0625em (769px) is GOV.UK Frontend's desktop breakpoint, where the
- * -from-desktop grid columns start. From there up the list is always shown.
- * Below it, the list is inside a "Contents" details that opens and closes.
- * Only one copy is ever displayed, so assistive technology finds one list.
+ * Page widths. Pages are full width, with 30px (15px on small screens) at the
+ * sides, as the old Hub's were; the home page stays in the centred 960px
+ * container (views/layouts/base.njk sets one of these on the body).
  */
+.app-page--wide .govuk-width-container {
+  max-width: none;
+  margin-right: 15px;
+  margin-left: 15px;
+}
+
+@media (min-width: 40.0625em) {
+  .app-page--wide .govuk-width-container {
+    margin-right: 30px;
+    margin-left: 30px;
+  }
+}
+
+.app-page--wide .govuk-main-wrapper {
+  padding-top: 0;
+  padding-bottom: 0;
+}
+
+.app-layout__main {
+  min-width: 0;
+}
+
+/* Beside the full-width contents the content steps back in from the window's edge. */
+.app-page--wide .app-layout--contents .app-layout__main {
+  padding-right: 15px;
+  padding-left: 15px;
+}
+
+@media (min-width: 40.0625em) {
+  .app-page--wide .app-layout--contents .app-layout__main {
+    padding-right: 30px;
+    padding-left: 30px;
+  }
+}
+
+.app-page--wide .app-layout__main {
+  padding-bottom: 30px;
+}
+
+/* Pages with no contents: the content starts below the breadcrumbs and reads at a comfortable width. */
+.app-page--wide .app-layout:not(.app-layout--contents) .app-layout__main {
+  max-width: 60em;
+  padding-top: 30px;
+}
+
+/*
+ * The left-hand contents (views/partials/contents-navigation.njk), after the
+ * old Hub's: a 330px column from the desktop breakpoint up, with the search
+ * box at its top, and the content at 40em beside it. The column reaches the
+ * edges of the window, so the layout steps out of the container's margins.
+ *
+ * 48.0625em (769px) is GOV.UK Frontend's desktop breakpoint. From there up
+ * the full list is shown. Below it, a shorter list is inside a "Contents"
+ * details that opens and closes, and stays at the top of the window while
+ * the page scrolls. Only one copy is ever displayed, so assistive technology
+ * finds one list.
+ */
+.app-page--wide .app-layout--contents {
+  margin-right: -15px;
+  margin-left: -15px;
+}
+
+@media (min-width: 40.0625em) {
+  .app-page--wide .app-layout--contents {
+    margin-right: -30px;
+    margin-left: -30px;
+  }
+}
+
+.app-layout__contents,
+.app-layout__contents-inner {
+  display: contents;
+}
+
+.app-contents {
+  background: #ffffff;
+}
+
 .app-contents__full {
   display: none;
 }
 
+@media (max-width: 48.0525em) {
+  .app-layout__contents .app-site-search {
+    margin: 15px;
+  }
+
+  /* The bar stays at the top of the window, and its list scrolls inside it. */
+  .app-contents {
+    position: sticky;
+    top: 0;
+    z-index: 10;
+    border-bottom: 1px solid #cecece;
+  }
+
+  .app-contents__collapsible {
+    margin: 0;
+    padding: 0 15px;
+  }
+
+  .app-contents__collapsible .govuk-details__summary {
+    padding-top: 10px;
+    padding-bottom: 10px;
+  }
+
+  .app-contents__collapsible .govuk-details__text {
+    max-height: 60vh;
+    overflow-y: auto;
+  }
+}
+
 @media (min-width: 48.0625em) {
+  .app-layout--contents {
+    display: flex;
+    align-items: stretch;
+  }
+
+  .app-layout__contents {
+    display: block;
+    flex: 0 0 330px;
+    width: 330px;
+    border-right: 1px solid #cecece;
+  }
+
+  /* Stays in view while the page scrolls, and scrolls on its own if it is taller than the window. */
+  .app-layout__contents-inner {
+    display: block;
+    position: sticky;
+    top: 0;
+    max-height: 100vh;
+    overflow-x: hidden;
+    overflow-y: auto;
+    padding: 25px 30px;
+  }
+
+  .app-layout--contents .app-layout__main {
+    flex: 1 1 auto;
+    max-width: calc(40em + 60px);
+    padding-right: 30px;
+    padding-left: 30px;
+  }
+
   .app-contents__full {
     display: block;
   }
@@ -25,17 +159,117 @@
   }
 }
 
-.app-contents__group {
-  margin-bottom: 15px;
-}
-
+/* A section of the contents: the old Hub's bold blue heading with a chevron. */
+.app-contents__list,
 .app-contents__items {
-  margin-top: 5px;
-  padding-left: 15px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
 
-.app-contents [aria-current="page"] {
+.app-contents__section {
+  margin: 0;
+}
+
+.app-contents__summary,
+.app-contents__section-link {
+  display: block;
+  position: relative;
+  margin: 0 -15px;
+  padding: 8px 30px 8px 10px;
+  border-left: 5px solid transparent;
+  color: #1a65a6;
+  font-size: 1.1875rem;
   font-weight: 700;
+  line-height: 1.3157894737;
+  cursor: pointer;
+  list-style: none;
+}
+
+.app-contents__summary::-webkit-details-marker {
+  display: none;
+}
+
+.app-contents__summary::after {
+  content: "";
+  position: absolute;
+  top: 12px;
+  right: 15px;
+  width: 8px;
+  height: 8px;
+  border: solid #0b0c0c;
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+}
+
+.app-contents__details[open] > .app-contents__summary::after {
+  top: 17px;
+  transform: rotate(225deg);
+}
+
+.app-contents__summary:hover {
+  color: #0f385c;
+}
+
+.app-contents__summary:focus-visible {
+  outline: 3px solid transparent;
+  color: #0b0c0c;
+  background-color: #ffdd00;
+  box-shadow:
+    0 -2px #ffdd00,
+    0 4px #0b0c0c;
+}
+
+.app-contents__panel {
+  padding-bottom: 10px;
+}
+
+.app-contents__group-name {
+  margin: 15px 0 5px;
+}
+
+/* The pages in a section, and the current one. */
+.app-contents__panel a:link,
+.app-contents__panel a:visited {
+  display: block;
+  margin: 0 -15px;
+  padding: 8px 10px;
+  border-left: 5px solid transparent;
+  color: #1a65a6;
+  text-decoration: none;
+}
+
+.app-contents__panel a:hover {
+  color: #0f385c;
+  text-decoration: underline;
+}
+
+.app-contents__panel a:focus {
+  color: #0b0c0c;
+}
+
+.app-contents .app-contents__summary--current,
+.app-contents [aria-current="page"],
+.app-contents__panel a[aria-current="page"]:link,
+.app-contents__panel a[aria-current="page"]:visited {
+  border-left-color: #0f385c;
+  background-color: #f3f3f3;
+  color: #0f385c;
+}
+
+.app-contents__panel a[aria-current="page"]:focus {
+  background-color: #ffdd00;
+  color: #0b0c0c;
+}
+
+/* On the content: the old Hub's spacing above the first heading and section headings. */
+.app-layout--contents .app-layout__main > h1:first-of-type {
+  padding-top: 30px;
+}
+
+.app-layout--contents .app-layout__main > h2 {
+  margin-top: 15px;
+  padding-top: 30px;
 }
 
 /* Search results (views/pages/search.njk). */
@@ -104,6 +338,40 @@
   }
 }
 
+/* The search box at the top of the contents: an input and a 40px blue magnifier button side by side. */
+.app-site-search--sidebar {
+  margin: 0 0 25px;
+}
+
+.app-site-search--sidebar .app-site-search__row {
+  display: flex;
+  align-items: stretch;
+  gap: 0;
+}
+
+.app-site-search--sidebar .govuk-button.app-site-search__icon-button {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  margin: 0;
+  padding: 0;
+  background-color: #1d70b8;
+  box-shadow: none;
+  color: #ffffff;
+}
+
+.app-site-search--sidebar .govuk-button.app-site-search__icon-button:hover {
+  background-color: #0f385c;
+}
+
+.app-site-search--sidebar .govuk-button.app-site-search__icon-button:focus {
+  background-color: #ffdd00;
+  color: #0b0c0c;
+}
+
 /* The type filter on the search results page. */
 .app-search-filter {
   margin-bottom: 30px;
@@ -120,4 +388,84 @@
 .app-table--wrap .govuk-table__cell {
   overflow-wrap: anywhere;
   white-space: pre-wrap;
+}
+
+/*
+ * The home page (views/pages/home.njk).
+ *
+ * The hero runs the full width of the window while its text lines up with the
+ * rest of the page. The negative margin and equal padding cancel out, and 50vw
+ * includes the scrollbar, so the page hides the sideways overflow.
+ */
+body:has(.app-hero) {
+  overflow-x: hidden;
+}
+
+.app-hero {
+  margin: -20px calc(50% - 50vw) 30px;
+  padding: 30px calc(50vw - 50%) 40px;
+  background-color: #1d70b8;
+  color: #ffffff;
+}
+
+@media (min-width: 40.0625em) {
+  .app-hero {
+    margin-top: -40px;
+    margin-bottom: 40px;
+    padding-top: 40px;
+    padding-bottom: 50px;
+  }
+}
+
+.app-hero .govuk-heading-xl,
+.app-hero .govuk-body-l {
+  color: #ffffff;
+}
+
+.app-hero__search {
+  max-width: 640px;
+}
+
+.app-hero .app-site-search {
+  margin: 0;
+}
+
+/* Capability cards, after the MoJ Design System card component. */
+.app-card-grid {
+  display: flex;
+  flex-wrap: wrap;
+  margin-bottom: 20px;
+}
+
+.app-card-grid__column {
+  display: flex;
+  margin-bottom: 20px;
+}
+
+.app-card {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  padding: 20px;
+  background: #ffffff;
+  border: 1px solid #d9dadb;
+  border-bottom-width: 5px;
+}
+
+.app-card:hover {
+  border-color: #b1b4b6;
+}
+
+.app-card__title {
+  margin-bottom: 15px;
+}
+
+.app-card__list {
+  margin-bottom: 0;
+}
+
+/* The header, in the blue the old Hub used. */
+.govuk-generic-header {
+  background-color: #1d70b8;
+  border-bottom-color: #1d70b8;
 }

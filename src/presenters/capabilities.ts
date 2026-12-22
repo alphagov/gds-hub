@@ -6,7 +6,7 @@ import type {
   HomeViewModel,
   LinkItem,
 } from "../view-models.js";
-import { capabilityGroupList, contentsNavigation, type NavigationGroups } from "./contents.js";
+import { capabilityGroupList, type NavigationGroups } from "./contents.js";
 import { HOME_BREADCRUMB, linkItem, nonBlank, paragraphs, sectionBreadcrumb } from "./format.js";
 
 /**
@@ -22,7 +22,6 @@ export function instanceLink(instance: InstanceOfTool, description?: string | nu
 export function presentHome(groups: NavigationGroups): HomeViewModel {
   return {
     title: SERVICE_NAME,
-    contents: contentsNavigation(groups),
     groups: capabilityGroupList(groups),
   };
 }
@@ -34,22 +33,17 @@ export function presentCapabilities(groups: NavigationGroups): CapabilitiesViewM
     description,
     section: "capabilities",
     breadcrumbs: [HOME_BREADCRUMB],
-    contents: contentsNavigation(groups),
     groups: capabilityGroupList(groups),
   };
 }
 
-export function presentCapability(
-  detail: CapabilityDetail,
-  groups: NavigationGroups,
-): CapabilityViewModel {
+export function presentCapability(detail: CapabilityDetail): CapabilityViewModel {
   const { capability } = detail;
   return {
     title: capability.name,
     caption: nonBlank(capability.groupName),
     section: "capabilities",
     breadcrumbs: [HOME_BREADCRUMB, sectionBreadcrumb("capabilities")],
-    contents: contentsNavigation(groups, capability.key),
     description: paragraphs(capability.description),
     plans: paragraphs(capability.comment),
     tools: detail.tools.map((tool) =>

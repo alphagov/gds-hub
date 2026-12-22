@@ -1,6 +1,9 @@
 {#
   capabilityGroups(groups): each capability group (CapabilityGroupViewModel) as
-  a heading with its capabilities, for the home and capabilities pages.
+  a heading with its capabilities, for the capabilities page.
+
+  capabilityCards(groups): the same groups as a grid of cards, one card per
+  group with its capabilities as links, for the home page.
 #}
 {% from "partials/link-list.njk" import linkList %}
 
@@ -11,4 +14,25 @@
   {% else %}
     <p class="govuk-body">No capabilities have been added yet.</p>
   {% endfor %}
+{% endmacro %}
+
+{% macro capabilityCards(groups) %}
+  <div class="app-card-grid govuk-grid-row">
+    {% for group in groups %}
+      <div class="app-card-grid__column govuk-grid-column-one-third-from-desktop">
+        <div class="app-card">
+          <h2 class="app-card__title govuk-heading-m">{{ group.name }}</h2>
+          <ul class="govuk-list app-card__list">
+            {% for capability in group.capabilities %}
+              <li><a class="govuk-link govuk-link--no-visited-state" href="{{ capability.href }}">{{ capability.text }}</a></li>
+            {% endfor %}
+          </ul>
+        </div>
+      </div>
+    {% else %}
+      <div class="govuk-grid-column-full">
+        <p class="govuk-body">No capabilities have been added yet.</p>
+      </div>
+    {% endfor %}
+  </div>
 {% endmacro %}

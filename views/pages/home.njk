@@ -1,14 +1,25 @@
-{% extends "layouts/catalogue.njk" %}
-{% from "partials/capability-groups.njk" import capabilityGroups %}
+{#
+  The home page: a full-width hero with the search box, then each capability
+  group as a card. The hero replaces the search box that the other pages show
+  above the breadcrumbs, so there is only one search box on the page.
+#}
+{% extends "layouts/base.njk" %}
+{% from "partials/capability-groups.njk" import capabilityCards %}
 
-{% block heading %}
-  <h1 class="govuk-heading-xl">{{ page.title }}</h1>
-{% endblock %}
+{# No contents column, and the page stays centred: the hero and the cards use the whole width. #}
+{% set hideContents = true %}
+{% set centredLayout = true %}
 
-{% block lead %}
-  <p class="govuk-body-l">Find the tools GDS uses, what they're for and how to get access to them.</p>
-{% endblock %}
+{% block siteSearch %}{% endblock %}
 
-{% block body %}
-  {{ capabilityGroups(page.groups) }}
+{% block pageContent %}
+  <div class="app-hero">
+    <h1 class="govuk-heading-xl">{{ page.title }}</h1>
+    <p class="govuk-body-l">Find the tools GDS uses, what they're for and how to get access to them.</p>
+    <div class="app-hero__search">
+      {% set searchButtonClasses = "govuk-button--inverse" %}
+      {% include "partials/site-search.njk" %}
+    </div>
+  </div>
+  {{ capabilityCards(page.groups) }}
 {% endblock %}

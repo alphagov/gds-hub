@@ -85,7 +85,10 @@ test.describe("on a small screen", () => {
 
   test("the tool page has no accessibility violations with the contents open", async ({ page }) => {
     await page.goto("/tools/pipeline-pilot");
-    await page.getByRole("navigation", { name: "Contents" }).locator("summary").click();
+    await page
+      .getByRole("navigation", { name: "Contents" })
+      .locator(".govuk-details__summary")
+      .click();
 
     await expectNoViolations(page);
   });

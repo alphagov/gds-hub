@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { presentCapability, presentHome } from "../../src/presenters/capabilities.js";
-import { contentsNavigation, UNGROUPED_CAPABILITIES } from "../../src/presenters/contents.js";
+import { presentContents, UNGROUPED_CAPABILITIES } from "../../src/presenters/contents.js";
 import {
   attributeLabel,
   capitalise,
@@ -32,6 +32,8 @@ import type {
   SupplierRecord,
 } from "../../src/repositories/index.js";
 import { groupCapabilitiesForNavigation } from "../../src/services/catalogue/ordering.js";
+import type { NavigationData } from "../../src/services/navigation/navigation-service.js";
+import type { ContentsSection, ContentsViewModel } from "../../src/view-models.js";
 import { HOME_PATH, SECTIONS, SERVICE_NAME } from "../../src/site-map.js";
 import {
   businessUnitDetail,
@@ -46,6 +48,7 @@ import {
   toolRecord,
   vendorDetail,
 } from "./catalogue-fixtures.js";
+import { pageRecord } from "./content-fixtures.js";
 
 const home = { text: "Home", href: HOME_PATH };
 
@@ -205,12 +208,50 @@ describe("labels", () => {
   });
 });
 
-describe("contentsNavigation", () => {
-  it("lists each visible capability under its group, in navigation order", () => {
-    const contents = contentsNavigation(groups);
+describe("presentContents", () => {
+  const team = {
+    id: 1,
+    key: "mapping-team",
+    slug: "mapping-team",
+    name: "Mapping Team",
+    purpose: null,
+  };
+  const data: NavigationData = {
+    tools: [toolRecord({ name: "Atlas Maker", slug: "atlas-maker" })],
+    groups,
+    directory: {
+      businessUnits: [
+        { id: 1, key: "exploration", name: "Exploration", productTeamServices: [team] },
+        { id: 2, key: "empty", name: "Empty", productTeamServices: [] },
+      ],
+      unassigned: [{ ...team, id: 5, slug: "loners", name: "Loners" }],
+    },
+    policies: [pageRecord({ title: "Cake rules", slug: "cake-rules" })],
+    guidance: [pageRecord({ title: "Using Slack", slug: "using-slack" })],
+  };
 
-    expect(contents.label).toBe("Contents");
-    expect(contents.groups).toEqual([
+  function sectionNamed(
+    contents: ContentsViewModel | undefined,
+    name: string,
+  ): ContentsSection | undefined {
+    return contents?.sections.find((section) => section.name === name);
+  }
+
+  it("lists every section with its pages, and opens the one the page belongs to", () => {
+    const contents = presentContents(data, "capabilities", "/capabilities");
+
+    expect(contents?.label).toBe("Contents");
+    expect(contents?.sections.map((section) => section.name)).toEqual([
+      "Tools",
+      "Capabilities",
+      "Services",
+      "Policies",
+      "Guidance",
+    ]);
+    expect(contents?.sections.filter((section) => section.open).map((s) => s.name)).toEqual([
+      "Capabilities",
+    ]);
+    expect(sectionNamed(contents, "Capabilities")?.groups).toEqual([
       {
         name: "Cartography",
         items: [
@@ -219,31 +260,71 @@ describe("contentsNavigation", () => {
         ],
       },
     ]);
+    expect(sectionNamed(contents, "Tools")?.groups).toEqual([
+      { name: null, items: [{ text: "Atlas Maker", href: "/tools/atlas-maker", current: false }] },
+    ]);
   });
 
-  it("marks the capability whose page it is", () => {
-    const contents = contentsNavigation(groups, "map-making");
+  it("marks the section's own page, or the page of the item it is", () => {
+    const own = presentContents(data, "capabilities", "/capabilities/");
+    expect(own?.sections.filter((section) => section.current).map((s) => s.name)).toEqual([
+      "Capabilities",
+    ]);
 
-    const current = contents.groups.flatMap((group) => group.items).filter((item) => item.current);
-    expect(current.map((item) => item.text)).toEqual(["Map making"]);
+    const item = presentContents(data, "capabilities", "/capabilities/map-making");
+    const items = item?.sections.flatMap((s) => s.groups).flatMap((g) => g.items);
+    expect(items?.filter((entry) => entry.current).map((entry) => entry.text)).toEqual([
+      "Map making",
+    ]);
+    expect(item?.sections.some((section) => section.current)).toBe(false);
   });
 
   it("names the group of capabilities that have no group", () => {
-    const contents = contentsNavigation(
-      groupCapabilitiesForNavigation([capabilityRecord({ groupName: null })]),
+    const contents = presentContents(
+      { ...data, groups: groupCapabilitiesForNavigation([capabilityRecord({ groupName: null })]) },
+      "capabilities",
+      undefined,
     );
 
-    expect(contents.groups.map((group) => group.name)).toEqual([UNGROUPED_CAPABILITIES]);
+    expect(sectionNamed(contents, "Capabilities")?.groups.map((g) => g.name)).toEqual([
+      UNGROUPED_CAPABILITIES,
+    ]);
+  });
+
+  it("lists services under their business units, then those in none", () => {
+    const contents = presentContents(data, "services", undefined);
+
+    expect(sectionNamed(contents, "Services")?.groups.map((g) => g.name)).toEqual([
+      "Exploration",
+      "Not in a business unit",
+    ]);
+  });
+
+  it("lists policies and guidance pages by title", () => {
+    const contents = presentContents(data, "guidance", undefined);
+
+    expect(sectionNamed(contents, "Policies")?.groups[0]?.items[0]?.href).toBe(
+      "/policies/cake-rules",
+    );
+    expect(sectionNamed(contents, "Guidance")?.groups).toEqual([
+      {
+        name: null,
+        items: [{ text: "Using Slack", href: "/guidance/using-slack", current: false }],
+      },
+    ]);
+  });
+
+  it("has no contents for a page outside the sections", () => {
+    expect(presentContents(data, "search", "/search")).toBeUndefined();
   });
 });
 
 describe("home and capability pages", () => {
-  it("lists the capability groups on the home page, with the contents", () => {
+  it("lists the capability groups on the home page", () => {
     const page = presentHome(groups);
 
     expect(page.title).toBe(SERVICE_NAME);
     expect(page.breadcrumbs).toBeUndefined();
-    expect(page.contents?.groups).toHaveLength(1);
     expect(page.groups[0]?.capabilities).toEqual([
       {
         text: "Globe spinning",
@@ -282,7 +363,6 @@ describe("home and capability pages", () => {
           },
         ],
       }),
-      groups,
     );
 
     expect(page).toMatchObject({
@@ -299,10 +379,6 @@ describe("home and capability pages", () => {
         },
       ],
     });
-    const current = page.contents?.groups
-      .flatMap((group) => group.items)
-      .find((item) => item.current);
-    expect(current?.text).toBe("Map making");
   });
 });
 
@@ -314,7 +390,6 @@ describe("tool page", () => {
         vendor: vendorDetail().vendor,
         suppliers: [supplierRecord(1, "Reseller One"), supplierRecord(2, "Reseller Two")],
       }),
-      groups,
     );
 
     expect(page).toMatchObject({
@@ -329,7 +404,7 @@ describe("tool page", () => {
   });
 
   it("shows how to get access to each instance, with its migration status", () => {
-    const page = presentTool(toolDetail(), groups);
+    const page = presentTool(toolDetail());
 
     expect(page.instances).toEqual([
       {
@@ -349,7 +424,6 @@ describe("tool page", () => {
   it("does not link a placeholder instance to a page of its own", () => {
     const page = presentTool(
       toolDetail({ instances: [withOwnership(instanceRecord({ isPlaceholder: true }))] }),
-      groups,
     );
 
     expect(page.instances[0]?.heading).toBeNull();
@@ -358,7 +432,6 @@ describe("tool page", () => {
   it("marks an instance that is not in use", () => {
     const page = presentTool(
       toolDetail({ instances: [withOwnership(instanceRecord({ notInUse: true }))] }),
-      groups,
     );
 
     expect(page.instances[0]?.notInUse).toEqual({ text: "Not in use", classes: "govuk-tag--grey" });
@@ -366,7 +439,7 @@ describe("tool page", () => {
 
   it("does not link an instance's website unless it is an http or https address", () => {
     const unsafe = instanceRecord({ url: "javascript:alert(1)" });
-    const page = presentTool(toolDetail({ instances: [withOwnership(unsafe)] }), groups);
+    const page = presentTool(toolDetail({ instances: [withOwnership(unsafe)] }));
 
     expect(page.instances[0]?.website).toBeNull();
   });
@@ -401,7 +474,7 @@ describe("access details", () => {
 
 describe("instance page", () => {
   it("belongs to the Tools section, with breadcrumbs back to its tool", () => {
-    const page = presentInstance(instanceDetail(), groups);
+    const page = presentInstance(instanceDetail());
 
     expect(page).toMatchObject({
       title: "Atlas Maker main workspace",
@@ -423,7 +496,6 @@ describe("instance page", () => {
         }),
         ownershipLevel: { id: 1, key: "documented", name: "Documented" },
       }),
-      groups,
     );
 
     expect(page.rows).toEqual([
@@ -504,7 +576,7 @@ describe("a contract with no supplier", () => {
 
 describe("vendor page", () => {
   it("belongs to the Tools section and lists the vendor's contacts", () => {
-    const page = presentVendor(vendorDetail(), groups);
+    const page = presentVendor(vendorDetail());
 
     expect(page).toMatchObject({
       title: "Compass Co",
@@ -518,16 +590,13 @@ describe("vendor page", () => {
 
 describe("services pages", () => {
   it("groups products, teams and services by business unit, then lists those in none", () => {
-    const page = presentServices(
-      {
-        businessUnits: [
-          ...serviceDirectory.businessUnits,
-          { id: 9, key: "empty-unit", name: "Empty unit", productTeamServices: [] },
-        ],
-        unassigned: [{ id: 5, key: "loners", slug: "loners", name: "Loners", purpose: null }],
-      },
-      groups,
-    );
+    const page = presentServices({
+      businessUnits: [
+        ...serviceDirectory.businessUnits,
+        { id: 9, key: "empty-unit", name: "Empty unit", productTeamServices: [] },
+      ],
+      unassigned: [{ id: 5, key: "loners", slug: "loners", name: "Loners", purpose: null }],
+    });
 
     expect(page.groups).toEqual([
       {
@@ -546,7 +615,7 @@ describe("services pages", () => {
   });
 
   it("shows a team's contacts as links", () => {
-    const page = presentProductTeamService(productTeamServiceDetail(), groups);
+    const page = presentProductTeamService(productTeamServiceDetail());
 
     expect(page).toMatchObject({
       title: "Mapping Team",
@@ -563,13 +632,10 @@ describe("services pages", () => {
 
   it("shows an email that isn't a plain address as text, not a link", () => {
     const detail = productTeamServiceDetail();
-    const page = presentProductTeamService(
-      {
-        ...detail,
-        productTeamService: { ...detail.productTeamService, teamEmailAddress: "Ask on Slack" },
-      },
-      groups,
-    );
+    const page = presentProductTeamService({
+      ...detail,
+      productTeamService: { ...detail.productTeamService, teamEmailAddress: "Ask on Slack" },
+    });
 
     expect(page.email).toBeNull();
     expect(page.rows[0]).toEqual({ key: { text: "Email" }, value: { text: "Ask on Slack" } });
@@ -590,7 +656,6 @@ describe("services pages", () => {
           },
         ],
       }),
-      groups,
     );
 
     expect(page.instances).toEqual([{ text: "Atlas Maker", href: "/tools/atlas-maker" }]);
@@ -598,7 +663,7 @@ describe("services pages", () => {
 
   it("puts a business unit's parent in its breadcrumbs", () => {
     const parent = { id: 1, key: "headquarters", name: "Headquarters" };
-    const page = presentBusinessUnit(businessUnitDetail({ parent }), groups);
+    const page = presentBusinessUnit(businessUnitDetail({ parent }));
 
     expect(page).toMatchObject({
       title: "Exploration",
