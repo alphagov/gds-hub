@@ -24,6 +24,7 @@ describe("loadConfig", () => {
       version: "dev",
       trustProxyHops: 0,
       databaseUrl: validEnv.DATABASE_URL,
+      databaseAuth: { kind: "password" },
       editMode: "off",
     });
   });
@@ -170,6 +171,52 @@ describe("loadConfig", () => {
       ) as ConfigError;
       expect(error.message).not.toContain(parts.DATABASE_PASSWORD);
       expect(error.message).not.toContain("p%40ss");
+    });
+  });
+
+  describe("database sign-in with an AWS token", () => {
+    const iam = {
+      DATABASE_AUTH: "iam",
+      DATABASE_HOST: "hub.example.eu-west-2.rds.amazonaws.com",
+      DATABASE_NAME: "hub",
+      DATABASE_USER: "hub_app",
+      AWS_REGION: "eu-west-2",
+    };
+
+    it("builds a URL with no password and keeps the region", () => {
+      const config = loadConfig(iam);
+
+      expect(config.databaseUrl).toBe(
+        "postgres://hub_app@hub.example.eu-west-2.rds.amazonaws.com:5432/hub?sslmode=verify-full",
+      );
+      expect(config.databaseAuth).toEqual({ kind: "iam", region: "eu-west-2" });
+    });
+
+    it("names every setting that is missing", () => {
+      const error = captureError(() => loadConfig({ DATABASE_AUTH: "iam" })) as ConfigError;
+
+      expect(error.issues).toEqual([
+        "DATABASE_HOST: required when DATABASE_AUTH is iam",
+        "DATABASE_NAME: required when DATABASE_AUTH is iam",
+        "DATABASE_USER: required when DATABASE_AUTH is iam",
+        "AWS_REGION: required when DATABASE_AUTH is iam",
+      ]);
+    });
+
+    it("refuses a password or a URL, so one can't be used by mistake", () => {
+      const error = captureError(() =>
+        loadConfig({ ...iam, DATABASE_PASSWORD: "secret-value", ...validEnv }),
+      ) as ConfigError;
+
+      expect(error.issues).toEqual([
+        "DATABASE_URL: not used when DATABASE_AUTH is iam",
+        "DATABASE_PASSWORD: not used when DATABASE_AUTH is iam",
+      ]);
+      expect(error.message).not.toContain("secret-value");
+    });
+
+    it("rejects an unknown way to sign in", () => {
+      expect(() => loadConfig({ ...iam, DATABASE_AUTH: "kerberos" })).toThrow(ConfigError);
     });
   });
 });

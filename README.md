@@ -148,6 +148,20 @@ The database is the one on your Mac, so the sandbox uses your local data. `npm r
 
 Schema changes must be two-step: a migration must work with the code that is still running. To drop or rename a column, release code that stops using it first, then remove it in a later migration. After changing the schema, run `npm run db:generate` and commit the generated SQL.
 
+### Database users
+
+The migrations (`drizzle/0009_database_roles.sql`) make two database users besides the owner, so the running app can't change the schema or the audit log:
+
+| User                           | Used by                                          | Can                                                          |
+| ------------------------------ | ------------------------------------------------ | ------------------------------------------------------------ |
+| the owner (the RDS master)     | the schema and data migration tasks              | everything                                                   |
+| `hub_app`                      | the web app in AWS                               | read and write the app's tables, but only add to `audit_log` |
+| `hub_ecs_task_role_assignment` | the one-off ECS task that makes someone an admin | read and change `users`, and add audit entries               |
+
+Neither new user has a password. In AWS they sign in with a token from the task's IAM role (`DATABASE_AUTH=iam`). A task role needs `rds-db:connect` for the user it signs in as. Until the service module sets `DATABASE_AUTH=iam`, the app in AWS still connects as the owner. A local or CI database is unchanged: it keeps using `DATABASE_URL`, and the users exist but can't be signed in to. The migration needs a user who can create roles, which the local Docker database and the RDS master both are.
+
+When a migration adds a table, `hub_app` gets read and write access to it automatically. Anything else needs a grant in the migration.
+
 ## Migrating data from the current Hub
 
 The migration loads the current Hub's built HTML and YAML data files into the database. See [docs/migration.md](docs/migration.md) for the steps, and [docs/migration-validation.md](docs/migration-validation.md) to check it works without the real files.
@@ -160,21 +174,23 @@ The migration loads the current Hub's built HTML and YAML data files into the da
 
 All configuration comes from environment variables. The app checks them when it starts. If a value is missing or invalid, it lists every problem and refuses to start.
 
-| Variable                                                                           | Default       | Description                                                                                                                                           |
-| ---------------------------------------------------------------------------------- | ------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `NODE_ENV`                                                                         | `development` | `development`, `test` or `production`                                                                                                                 |
-| `PORT`                                                                             | `3000`        | Port the app listens on                                                                                                                               |
-| `LOG_LEVEL`                                                                        | `info`        | `debug`, `info`, `warn` or `error`                                                                                                                    |
-| `APP_VERSION`                                                                      | `dev`         | Version reported by `/health`                                                                                                                         |
-| `DATABASE_URL`                                                                     | none          | Required. A `postgres://` or `postgresql://` connection URL                                                                                           |
-| `DATABASE_HOST`, `DATABASE_NAME`, `DATABASE_USER`, `DATABASE_PASSWORD`             | none          | Instead of `DATABASE_URL`, set all four (ECS passes them). The app builds the URL and verifies the server certificate                                 |
-| `DATABASE_PORT`                                                                    | `5432`        | Port for the database parts                                                                                                                           |
-| `EDIT_MODE`                                                                        | `off`         | `off`, `test` or `jwt`. See [Editing](#editing-in-test-mode)                                                                                          |
-| `ALLOW_UNAUTHENTICATED_EDITING`                                                    | none          | `yes`. Also needed for `EDIT_MODE=test` when `NODE_ENV=production`                                                                                    |
-| `TRUST_PROXY_HOPS`                                                                 | `0`           | Number of proxies in front of the app, a whole number from 0. Set it to `2` behind CloudFront and the load balancer so `req.ip` is the client address |
-| `PREVIEW_SIGNING_SECRET`                                                           | none          | At least 32 characters. Needed when `EDIT_MODE` is `test` or `jwt`                                                                                    |
-| `EDIT_JWT_PRIVATE_KEY`, `EDIT_JWT_ISSUER`, `EDIT_JWT_AUDIENCE`                     | none          | Needed when `EDIT_MODE=jwt`: the key that signs the `HUB_SESSION` cookie (PEM), and its issuer and audience. See [docs/editing.md](docs/editing.md)   |
-| `SIGN_IN_CLIENT_ID`, `SIGN_IN_CLIENT_SECRET`, `SIGN_IN_ALLOWED_DOMAINS`, `HUB_URL` | none          | Google sign-in, with `EDIT_MODE=jwt`. All or none. See [docs/editing.md](docs/editing.md)                                                             |
+| Variable                                                                           | Default       | Description                                                                                                                                                            |
+| ---------------------------------------------------------------------------------- | ------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `NODE_ENV`                                                                         | `development` | `development`, `test` or `production`                                                                                                                                  |
+| `PORT`                                                                             | `3000`        | Port the app listens on                                                                                                                                                |
+| `LOG_LEVEL`                                                                        | `info`        | `debug`, `info`, `warn` or `error`                                                                                                                                     |
+| `APP_VERSION`                                                                      | `dev`         | Version reported by `/health`                                                                                                                                          |
+| `DATABASE_URL`                                                                     | none          | Required. A `postgres://` or `postgresql://` connection URL                                                                                                            |
+| `DATABASE_HOST`, `DATABASE_NAME`, `DATABASE_USER`, `DATABASE_PASSWORD`             | none          | Instead of `DATABASE_URL`, set all four (ECS passes them). The app builds the URL and verifies the server certificate                                                  |
+| `DATABASE_PORT`                                                                    | `5432`        | Port for the database parts                                                                                                                                            |
+| `DATABASE_AUTH`                                                                    | `password`    | `password`, or `iam` to sign in with an AWS token. With `iam` set `DATABASE_HOST`, `DATABASE_NAME`, `DATABASE_USER` and `AWS_REGION`, not a password or `DATABASE_URL` |
+| `AWS_REGION`                                                                       | none          | The AWS region of the database. Needed with `DATABASE_AUTH=iam` (ECS sets it)                                                                                          |
+| `EDIT_MODE`                                                                        | `off`         | `off`, `test` or `jwt`. See [Editing](#editing-in-test-mode)                                                                                                           |
+| `ALLOW_UNAUTHENTICATED_EDITING`                                                    | none          | `yes`. Also needed for `EDIT_MODE=test` when `NODE_ENV=production`                                                                                                     |
+| `TRUST_PROXY_HOPS`                                                                 | `0`           | Number of proxies in front of the app, a whole number from 0. Set it to `2` behind CloudFront and the load balancer so `req.ip` is the client address                  |
+| `PREVIEW_SIGNING_SECRET`                                                           | none          | At least 32 characters. Needed when `EDIT_MODE` is `test` or `jwt`                                                                                                     |
+| `EDIT_JWT_PRIVATE_KEY`, `EDIT_JWT_ISSUER`, `EDIT_JWT_AUDIENCE`                     | none          | Needed when `EDIT_MODE=jwt`: the key that signs the `HUB_SESSION` cookie (PEM), and its issuer and audience. See [docs/editing.md](docs/editing.md)                    |
+| `SIGN_IN_CLIENT_ID`, `SIGN_IN_CLIENT_SECRET`, `SIGN_IN_ALLOWED_DOMAINS`, `HUB_URL` | none          | Google sign-in, with `EDIT_MODE=jwt`. All or none. See [docs/editing.md](docs/editing.md)                                                                              |
 
 Docker Compose also reads these from `.env`:
 
