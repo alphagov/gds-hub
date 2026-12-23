@@ -1,0 +1,28 @@
+[tools]
+node = "24"
+
+[settings]
+# Terraform's version comes from .terraform-version, so it has one source
+idiomatic_version_file_enable_tools = ["terraform"]
+
+[tasks.db]
+description = "Start the local PostgreSQL database and wait until it is healthy"
+run = "docker compose up -d --wait db"
+
+[tasks.dev]
+description = "Run the site in watch mode at http://localhost:3000"
+depends = ["db"]
+run = """
+set -a
+[ -f .env ] && . ./.env
+set +a
+npm run dev
+"""
+
+[tasks."db:reset"]
+description = "Reset the local database: migrate and load synthetic sample data"
+depends = ["db"]
+run = """
+[ -f .env ] || cp .env.example .env
+npm run db:reset
+"""
