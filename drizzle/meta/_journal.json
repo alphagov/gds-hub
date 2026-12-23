@@ -64,6 +64,13 @@
       "when": 1794508949069,
       "tag": "0008_search_kind",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1798030201726,
+      "tag": "0009_database_roles",
+      "breakpoints": true
     }
   ]
 }

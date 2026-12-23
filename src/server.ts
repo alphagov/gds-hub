@@ -8,7 +8,7 @@ import { createOidcProvider } from "./editing/sign-in/oidc-provider.js";
 import { createSession } from "./editing/sign-in/session.js";
 import { createTestModeIdentity } from "./editing/test-mode.js";
 import { createJsonLogger } from "./lib/logger.js";
-import { connectRepositories } from "./repositories/index.js";
+import { connectRepositories, withDatabaseAuth } from "./repositories/index.js";
 import { createMemberAdminService } from "./services/admin/member-admin-service.js";
 import { createAuditService } from "./services/audit/audit-service.js";
 import { createCatalogueService } from "./services/catalogue/catalogue-service.js";
@@ -50,13 +50,16 @@ const logger = createJsonLogger({
 
 // The pool connects lazily, so a database that isn't up yet doesn't stop the
 // app starting: read pages fail with the 500 page until it is reachable.
-const database = connectRepositories(config.databaseUrl, {
-  connectionTimeoutMs: DATABASE_CONNECTION_TIMEOUT_MS,
-  statementTimeoutMs: DATABASE_STATEMENT_TIMEOUT_MS,
-  onIdleError: (err) => {
-    logger.error("idle database connection failed", { err });
-  },
-});
+const database = connectRepositories(
+  config.databaseUrl,
+  withDatabaseAuth(config, {
+    connectionTimeoutMs: DATABASE_CONNECTION_TIMEOUT_MS,
+    statementTimeoutMs: DATABASE_STATEMENT_TIMEOUT_MS,
+    onIdleError: (err) => {
+      logger.error("idle database connection failed", { err });
+    },
+  }),
+);
 const catalogue = createCatalogueService(database.repositories);
 const content = createContentService(database.repositories);
 const search = createSearchService(database.repositories);

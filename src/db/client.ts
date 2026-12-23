@@ -25,6 +25,14 @@ export interface ConnectOptions {
   readonly connectionTimeoutMs?: number;
   /** The longest a statement may run before the database cancels it. Unset means no limit. */
   readonly statementTimeoutMs?: number;
+  /**
+   * Gives the password each time a connection is opened, for example an AWS IAM
+   * token that only lasts 15 minutes. Any password in the address is then
+   * ignored, and the address may only ask for sslmode=verify-full (TLS that
+   * checks the server's certificate) or leave sslmode out, which is for a local
+   * database.
+   */
+  readonly getPassword?: () => Promise<string>;
 }
 
 /**
@@ -33,7 +41,7 @@ export interface ConnectOptions {
  */
 export function connect(databaseUrl: string, options: ConnectOptions = {}): DatabaseConnection {
   const pool = new pg.Pool({
-    connectionString: databaseUrl,
+    ...addressOf(databaseUrl, options),
     connectionTimeoutMillis: options.connectionTimeoutMs,
     statement_timeout: options.statementTimeoutMs,
   });
@@ -47,5 +55,27 @@ export function connect(databaseUrl: string, options: ConnectOptions = {}): Data
   return {
     db,
     close: () => pool.end(),
+  };
+}
+
+/**
+ * Where to connect. With a password function the address is split into its
+ * parts, because pg replaces a function given next to a connection string with
+ * the string's own (empty) password.
+ */
+function addressOf(databaseUrl: string, options: ConnectOptions): pg.PoolConfig {
+  if (options.getPassword === undefined) return { connectionString: databaseUrl };
+  const url = new URL(databaseUrl);
+  const sslmode = url.searchParams.get("sslmode");
+  if (sslmode !== null && sslmode !== "verify-full") {
+    throw new Error("a database address with a password function may only use sslmode=verify-full");
+  }
+  return {
+    host: url.hostname,
+    port: url.port === "" ? 5432 : Number(url.port),
+    database: decodeURIComponent(url.pathname.slice(1)),
+    user: decodeURIComponent(url.username),
+    password: options.getPassword,
+    ssl: sslmode === "verify-full",
   };
 }

@@ -4,6 +4,7 @@ import { JwtKeyError } from "./editing/jwt-verifier.js";
 
 const LOG_LEVELS = ["debug", "info", "warn", "error"] as const;
 const EDIT_MODES = ["off", "test", "jwt"] as const;
+const DATABASE_AUTH_MODES = ["password", "iam"] as const;
 const JWT_SETTINGS = ["EDIT_JWT_PRIVATE_KEY", "EDIT_JWT_ISSUER", "EDIT_JWT_AUDIENCE"] as const;
 const SIGN_IN_SETTINGS = [
   "SIGN_IN_CLIENT_ID",
@@ -33,6 +34,8 @@ const configSchema = z.object({
   DATABASE_NAME: z.string().min(1).optional(),
   DATABASE_USER: z.string().min(1).optional(),
   DATABASE_PASSWORD: z.string().min(1).optional(),
+  DATABASE_AUTH: z.enum(DATABASE_AUTH_MODES).default("password"),
+  AWS_REGION: z.string().min(1).optional(),
   PREVIEW_SIGNING_SECRET: z.string().min(32, "must be at least 32 characters").optional(),
   EDIT_JWT_PRIVATE_KEY: z.string().optional(),
   EDIT_JWT_ISSUER: z.string().min(1).optional(),
@@ -52,6 +55,14 @@ const DATABASE_PARTS = [
 ] as const;
 
 export type LogLevel = (typeof LOG_LEVELS)[number];
+
+/**
+ * How the app proves who it is to the database. "password" uses the one in
+ * DATABASE_URL or DATABASE_PASSWORD. "iam" asks AWS for a token that lasts 15
+ * minutes each time it opens a connection, so there is no password to keep.
+ */
+export type DatabaseAuth =
+  { readonly kind: "password" } | { readonly kind: "iam"; readonly region: string };
 
 /** How the app signs and checks the HUB_SESSION cookie. */
 export interface JwtConfig {
@@ -106,7 +117,9 @@ export type Config = EditingConfig & {
   readonly version: string;
   /** How many proxies sit between the internet and the app. 0 means none, so no forwarded header is trusted. */
   readonly trustProxyHops: number;
+  /** Where the database is. In "iam" mode the address has no password. */
   readonly databaseUrl: string;
+  readonly databaseAuth: DatabaseAuth;
 };
 
 export class ConfigError extends Error {
@@ -157,8 +170,15 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     version: data.APP_VERSION,
     trustProxyHops: data.TRUST_PROXY_HOPS,
     databaseUrl,
+    databaseAuth: databaseAuthFrom(data),
     ...editingConfig(data),
   });
+}
+
+function databaseAuthFrom(data: ParsedEnv): DatabaseAuth {
+  return data.DATABASE_AUTH === "iam"
+    ? { kind: "iam", region: data.AWS_REGION ?? "" }
+    : { kind: "password" };
 }
 
 /** The editing settings, or a ConfigError naming every one that is missing or wrong. */
@@ -263,6 +283,8 @@ type ParsedEnv = z.infer<typeof configSchema>;
  * The messages name variables only, never their values, because one is a password.
  */
 function checkDatabaseSettings(data: ParsedEnv): string[] {
+  if (data.DATABASE_AUTH === "iam") return checkIamDatabaseSettings(data);
+
   const given = DATABASE_PARTS.filter((name) => data[name] !== undefined);
 
   if (data.DATABASE_URL !== undefined) {
@@ -282,6 +304,18 @@ function checkDatabaseSettings(data: ParsedEnv): string[] {
   );
 }
 
+/** With DATABASE_AUTH=iam there is no password: the database is set as parts, and the region says where to ask for a token. */
+function checkIamDatabaseSettings(data: ParsedEnv): string[] {
+  const issues: string[] = [];
+  for (const name of ["DATABASE_URL", "DATABASE_PASSWORD"] as const) {
+    if (data[name] !== undefined) issues.push(`${name}: not used when DATABASE_AUTH is iam`);
+  }
+  for (const name of ["DATABASE_HOST", "DATABASE_NAME", "DATABASE_USER", "AWS_REGION"] as const) {
+    if (data[name] === undefined) issues.push(`${name}: required when DATABASE_AUTH is iam`);
+  }
+  return issues;
+}
+
 /**
  * Returns DATABASE_URL, or builds one from the parts ECS passes to the tasks.
  * The URL asks for a verified TLS connection, so the certificate must match the host name
@@ -292,7 +326,11 @@ function resolveDatabaseUrl(data: ParsedEnv): string {
     return data.DATABASE_URL;
   }
   const user = encodeURIComponent(data.DATABASE_USER ?? "");
-  const password = encodeURIComponent(data.DATABASE_PASSWORD ?? "");
+  // With IAM there is no password: the app asks AWS for a token each time it connects.
+  const login =
+    data.DATABASE_AUTH === "iam"
+      ? user
+      : `${user}:${encodeURIComponent(data.DATABASE_PASSWORD ?? "")}`;
   const name = encodeURIComponent(data.DATABASE_NAME ?? "");
-  return `postgres://${user}:${password}@${data.DATABASE_HOST ?? ""}:${String(data.DATABASE_PORT)}/${name}?sslmode=verify-full`;
+  return `postgres://${login}@${data.DATABASE_HOST ?? ""}:${String(data.DATABASE_PORT)}/${name}?sslmode=verify-full`;
 }

@@ -34,6 +34,7 @@ import { createSearchRepository, type SearchRepository } from "./search-reposito
 import { createUserRepository, type UserRepository } from "./user-repository.js";
 
 export type { ConnectOptions } from "../db/client.js";
+export { withDatabaseAuth } from "../db/iam-auth.js";
 // The check db:reset and db:seed make before changing data, for the data
 // migration's own check of which database it writes to.
 export { UnsafeDatabaseOperationError, assertLocalDatabase } from "../db/local-database.js";

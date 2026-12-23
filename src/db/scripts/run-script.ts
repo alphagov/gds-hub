@@ -1,6 +1,7 @@
 import { ConfigError, loadConfig, type Config } from "../../config.js";
 import { createJsonLogger, type Logger } from "../../lib/logger.js";
 import { connect, type Database } from "../client.js";
+import { withDatabaseAuth } from "../iam-auth.js";
 
 export interface ScriptContext {
   readonly config: Config;
@@ -31,7 +32,7 @@ export async function runScript(
   }
 
   const logger = createJsonLogger({ level: config.logLevel, base: { script: name } });
-  const connection = connect(config.databaseUrl);
+  const connection = connect(config.databaseUrl, withDatabaseAuth(config));
   try {
     await task({ config, logger, db: connection.db });
   } catch (error) {

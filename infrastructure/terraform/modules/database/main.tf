@@ -41,6 +41,12 @@ resource "aws_db_instance" "this" {
   username                    = var.master_username
   manage_master_user_password = true
 
+  # Lets the app and the role assignment task sign in with a token from their
+  # task role instead of a password. The database users are made by a migration
+  # (drizzle/0009_database_roles.sql); the task roles are allowed to use them in
+  # the infrastructure repository.
+  iam_database_authentication_enabled = true
+
   db_subnet_group_name   = aws_db_subnet_group.this.name
   vpc_security_group_ids = [var.security_group_id]
   parameter_group_name   = aws_db_parameter_group.this.name

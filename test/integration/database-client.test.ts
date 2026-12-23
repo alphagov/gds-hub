@@ -50,3 +50,50 @@ describe("the database client", () => {
     });
   });
 });
+
+describe("the database client with a password function", () => {
+  function urlWithoutPassword(): URL {
+    const url = new URL(databaseUrl());
+    url.password = "";
+    return url;
+  }
+
+  it("connects, asking the function for the password each time it opens a connection", async () => {
+    const password = decodeURIComponent(new URL(databaseUrl()).password);
+    let asked = 0;
+    const getPassword = (): Promise<string> => {
+      asked += 1;
+      return Promise.resolve(password);
+    };
+
+    await withConnection({ getPassword }, async ({ db }) => {
+      // Two statements at once need two connections.
+      await Promise.all([db.execute(sql`SELECT pg_sleep(0.2)`), db.execute(sql`SELECT 1`)]);
+    });
+
+    expect(asked).toBeGreaterThanOrEqual(2);
+  });
+
+  it("uses the function's password, not one from the address", async () => {
+    const real = decodeURIComponent(new URL(databaseUrl()).password);
+    const url = urlWithoutPassword();
+    url.password = "not-the-password";
+    const connection = connect(url.toString(), { getPassword: () => Promise.resolve(real) });
+    try {
+      const result = await connection.db.execute(sql`SELECT 1 AS ok`);
+
+      expect(result.rows[0]).toMatchObject({ ok: 1 });
+    } finally {
+      await connection.close();
+    }
+  });
+
+  it("refuses an address that asks for a weaker kind of TLS", () => {
+    const url = urlWithoutPassword();
+    url.searchParams.set("sslmode", "require");
+
+    expect(() => connect(url.toString(), { getPassword: () => Promise.resolve("x") })).toThrow(
+      /sslmode=verify-full/,
+    );
+  });
+});
