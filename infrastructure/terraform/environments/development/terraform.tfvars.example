@@ -5,6 +5,12 @@
 # range, not a real network.
 allowed_cidrs = ["192.0.2.0/24"]
 
+# Sign-in with Google. The Google OAuth client's redirect URI must be
+# <hub_url>/sign-in/callback. hub_url has no path and no trailing slash.
+sign_in_client_id       = "<client id>.apps.googleusercontent.com"
+sign_in_allowed_domains = "example.gov.uk"
+hub_url                 = "https://<distribution>.cloudfront.net"
+
 # Apply in two steps. Leave false for the first apply. After the first image is
 # pushed, set both of these and apply again with
 # -var "schema_migration_image=<the same image>", then run the schema migration.

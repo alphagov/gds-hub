@@ -14,9 +14,15 @@ locals {
   name        = "hub-development"
   environment = "development"
 
-  # Editing without sign-in, so editing can be tried in development. Switch it
-  # off when sign-in is delivered: everyone who can reach the service can edit.
-  test_mode_editing = true
+  # Everyone signs in with Google to read, and editors and admins can edit.
+  # The settings that identify the Hub come from terraform.tfvars.
+  edit_mode = "jwt"
+  editing   = local.edit_mode != "off"
+  sign_in   = local.edit_mode == "jwt"
+
+  # The HUB_SESSION cookie's iss, and its aud, the Hub's host.
+  edit_jwt_issuer   = "gds-hub-${local.environment}"
+  edit_jwt_audience = trimprefix(var.hub_url, "https://")
 
   # How fast the deploy build rolls out a new image (.codebuild/deploy.yml, step 4).
   # Development finds breakage before production would, so it waits 1 minute
@@ -65,12 +71,26 @@ module "storage" {
   name = local.name
 }
 
-# The secret that signs editing previews. The infrastructure repository creates
-# it, allows the execution role to read it, and an administrator sets its value.
+# The app's secrets. The infrastructure repository creates them, allows the
+# execution role to read them, and an administrator sets their values. The one
+# that signs editing previews is needed whenever editing is on; the Google
+# client secret and the key that signs the HUB_SESSION cookie only with sign-in.
 data "aws_secretsmanager_secret" "preview_signing" {
-  count = local.test_mode_editing ? 1 : 0
+  count = local.editing ? 1 : 0
 
   name = "${local.name}-app-preview-signing"
+}
+
+data "aws_secretsmanager_secret" "sign_in_client_secret" {
+  count = local.sign_in ? 1 : 0
+
+  name = "${local.name}-app-sign-in-client-secret"
+}
+
+data "aws_secretsmanager_secret" "session_key" {
+  count = local.sign_in ? 1 : 0
+
+  name = "${local.name}-app-session-key"
 }
 
 # The values are sensitive, so they stay out of plan output.
@@ -102,8 +122,15 @@ module "service" {
   create_service                  = var.create_service
   app_image                       = var.app_image
   schema_migration_image          = var.schema_migration_image
-  test_mode_editing               = local.test_mode_editing
+  edit_mode                       = local.edit_mode
   preview_signing_secret_arn      = one(data.aws_secretsmanager_secret.preview_signing[*].arn)
+  sign_in_client_secret_arn       = one(data.aws_secretsmanager_secret.sign_in_client_secret[*].arn)
+  session_key_arn                 = one(data.aws_secretsmanager_secret.session_key[*].arn)
+  sign_in_client_id               = var.sign_in_client_id
+  sign_in_allowed_domains         = var.sign_in_allowed_domains
+  hub_url                         = var.hub_url
+  edit_jwt_issuer                 = local.edit_jwt_issuer
+  edit_jwt_audience               = local.edit_jwt_audience
 
   # CloudFront and the load balancer both add to X-Forwarded-For.
   trust_proxy_hops = 2

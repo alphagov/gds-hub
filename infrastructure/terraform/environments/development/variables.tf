@@ -45,3 +45,21 @@ variable "database_deletion_protection" {
   type        = bool
   default     = false
 }
+
+variable "sign_in_client_id" {
+  description = "The Google OAuth client's ID (SIGN_IN_CLIENT_ID)."
+  type        = string
+  sensitive   = true
+}
+
+variable "sign_in_allowed_domains" {
+  description = "Email domains that may sign in, separated by commas (SIGN_IN_ALLOWED_DOMAINS)."
+  type        = string
+  sensitive   = true
+}
+
+variable "hub_url" {
+  description = "The Hub's https address as people see it, with no path (HUB_URL). The Google client's redirect URI is this followed by /sign-in/callback."
+  type        = string
+  sensitive   = true
+}

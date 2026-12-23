@@ -19,7 +19,7 @@ Editors add, change and delete records at `/edit`, and admins manage who can edi
 
 With Docker Compose, the app container only receives the variables named in `docker-compose.yml`. `EDIT_MODE` and `ALLOW_UNAUTHENTICATED_EDITING` are passed through from your shell or `.env`, and are blank (editing off) if you set neither. The image runs with `NODE_ENV=production`, so both are needed. The steps are in the README under "Try editing in the browser".
 
-This does not meet the Identity rule in `CLAUDE.md`, which says every `/edit/*` route must verify the sign-in token. It is a deliberate exception, kept until the development environment has its sign-in settings (see `docs/backlog.md`). Use `EDIT_MODE=jwt` wherever people can sign in.
+This does not meet the Identity rule in `CLAUDE.md`, which says every `/edit/*` route must verify the sign-in token. It is a deliberate exception for local use, kept until test mode is removed (see `docs/backlog.md`). Every environment in AWS uses `EDIT_MODE=jwt`.
 
 ## Preview
 
@@ -140,12 +140,12 @@ The tokens use the issuer `gds-hub-local`, so they can't pass the check in a rea
 
 ### Going live
 
-This change has everything the app needs. Sign-in only switches on once its settings exist, so merging it changes nothing in an environment that is still in test mode.
+The app has everything it needs. Sign-in only switches on once its settings exist, so an environment without them stays as it is.
 
 What changes for people:
 
 - **Readers:** they sign in with their GDS Google account to read the Hub, and again 8 hours later.
-- **Editors:** like readers, they pick their GDS Google account and come back to the page they were on, and sign in again 3 hours later. Only people an admin has listed can edit. Today, in test mode, anyone on the network can.
+- **Editors:** like readers, they pick their GDS Google account and come back to the page they were on, and sign in again 3 hours later. Only people an admin has listed can edit. In test mode, anyone on the network can.
 - **Admins:** they decide who can edit at `/admin/members`. Removing someone stops them on their next request.
 - **Sessions:** readers sign in again 8 hours after signing in, editors and admins 3 hours after.
 - **Leavers:** removing someone from `/admin/members` stops them at once, on their next request. If they are only suspended in Google, they can keep editing for up to 3 hours, and reading for up to 8. Remove leavers from `/admin/members` as part of offboarding.
@@ -154,24 +154,17 @@ To go live in an environment:
 
 1. **Register the Hub with Google.** Someone who manages GDS's Google Cloud makes an OAuth client of type "Web application", internal to the organisation, with the redirect URI `https://<hub address>/sign-in/callback`. This gives a client ID (not secret) and a client secret.
 2. **Store two secrets in Secrets Manager:** the client secret, and a new RSA private key (2048 bits or more) that signs the session cookie, for example from `openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048`. Never put either in this repository.
-3. **Give the app its settings and switch off test mode** (PR 2, below).
+3. **Give the app its settings and switch off test mode** (see "The infrastructure", below).
 4. **Make the first admin** with `grant-admin` as a one-off task (see "The first admin"). They add everyone else at `/admin/members`.
 5. **Check it works:** the app logs "sign-in provider is ready" when it starts; an admin, an editor and a viewer each see what they should; and an account outside the allowed domains is refused.
 
 Each environment (development now, pre-prod and prod later) has its own Google client, secrets and first admin.
 
-#### PR 2: infrastructure
+#### The infrastructure
 
-The infrastructure work is a second pull request, after this one is merged:
-
-- **In the infrastructure repository:**
-  - Create the two secrets for each environment, `<name>-app-sign-in-client-secret` and `<name>-app-session-key`, as it does for the preview secret, and let the execution role read them. An administrator sets their values.
-  - Keep the Google OAuth client's ID and redirect URI with the environment's other settings.
-- **In this repository's Terraform** (`infrastructure/terraform/modules/service` and `environments/development`):
-  - Look the two secrets up and pass them to the service as `SIGN_IN_CLIENT_SECRET` and `EDIT_JWT_PRIVATE_KEY`.
-  - Pass `SIGN_IN_CLIENT_ID`, `SIGN_IN_ALLOWED_DOMAINS` (the old and the new GDS domain), `HUB_URL`, `EDIT_JWT_ISSUER` and `EDIT_JWT_AUDIENCE` as variables, never hard-coded in a public file.
-  - Replace `test_mode_editing` with a switch that sets `EDIT_MODE=jwt`, and keep `PREVIEW_SIGNING_SECRET`.
-  - Check that CloudFront sends every path except `/assets/*` to the app uncached, with cookies and query strings. A cached page would skip the sign-in check (see `docs/backlog.md`).
+- **In the infrastructure repository:** the two secrets for each environment, `<name>-app-sign-in-client-secret` and `<name>-app-session-key`, as for the preview secret, and the execution role's permission to read them. An administrator sets their values.
+- **In this repository's Terraform:** `edit_mode` in `environments/<environment>/main.tf` picks `off`, `test` or `jwt`. With `jwt`, the environment looks the two secrets up and the service module passes them to the app as `SIGN_IN_CLIENT_SECRET` and `EDIT_JWT_PRIVATE_KEY`, with `PREVIEW_SIGNING_SECRET` as before. `SIGN_IN_CLIENT_ID`, `SIGN_IN_ALLOWED_DOMAINS` and `HUB_URL` come from the environment's `terraform.tfvars`, never a public file. `EDIT_JWT_ISSUER` is `gds-hub-<environment>` and `EDIT_JWT_AUDIENCE` is the host in `HUB_URL`. The module refuses to change the service if any of them is missing.
+- **CloudFront** sends every path except `/assets/*` to the app uncached, with cookies and query strings (`modules/cdn`). A cached page would skip the sign-in check (see `docs/backlog.md`).
 
 Agree these with the team first:
 
@@ -204,4 +197,6 @@ It adds the person as an admin, or raises their role to admin, audited as `syste
 
 ### The development environment
 
-The development environment in AWS runs in test mode, so editing can be tried there. To switch it off, set `test_mode_editing = false` in `infrastructure/terraform/environments/development/main.tf`.
+The development environment in AWS uses sign-in (`edit_mode = "jwt"` in `infrastructure/terraform/environments/development/main.tf`). Its Google OAuth client's redirect URI is `<hub_url>/sign-in/callback`. The deploy build writes `terraform.tfvars` from the `TFVARS` secret (`.codebuild/deploy.yml`), so `sign_in_client_id`, `sign_in_allowed_domains` and `hub_url` must be in that secret as well as in any local copy.
+
+After the first deploy with sign-in, make the first admin with a one-off run of the schema migration task definition, overriding its command with `node dist/db/scripts/grant-admin.js <email>`. That task has the database settings and nothing else.
