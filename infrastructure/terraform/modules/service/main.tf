@@ -25,13 +25,36 @@ locals {
     ALLOW_UNAUTHENTICATED_EDITING = "yes"
   }
 
+  # Sign-in: everyone signs in with the OIDC provider to read, and the role
+  # decides who can edit. The app refuses to start unless all of these are set.
+  sign_in_environment = {
+    EDIT_MODE               = "jwt"
+    EDIT_JWT_ISSUER         = var.edit_jwt_issuer
+    EDIT_JWT_AUDIENCE       = var.edit_jwt_audience
+    SIGN_IN_CLIENT_ID       = var.sign_in_client_id
+    SIGN_IN_ALLOWED_DOMAINS = var.sign_in_allowed_domains
+    HUB_URL                 = var.hub_url
+  }
+
+  # Everything sign-in needs, checked before the service is changed.
+  sign_in_settings = [
+    var.sign_in_client_secret_arn,
+    var.session_key_arn,
+    var.sign_in_client_id,
+    var.sign_in_allowed_domains,
+    var.hub_url,
+    var.edit_jwt_issuer,
+    var.edit_jwt_audience,
+  ]
+
   app_environment = merge(
     local.database_environment,
     {
       PORT             = tostring(var.container_port)
       TRUST_PROXY_HOPS = tostring(var.trust_proxy_hops)
     },
-    var.test_mode_editing ? local.test_mode_editing_environment : {},
+    var.edit_mode == "test" ? local.test_mode_editing_environment : {},
+    var.edit_mode == "jwt" ? local.sign_in_environment : {},
   )
 
   database_secrets = {
@@ -39,10 +62,15 @@ locals {
     DATABASE_PASSWORD = "${var.database_secret_arn}:password::"
   }
 
-  # Only the service gets the preview secret. The one-off tasks never edit.
+  # Only the service gets the editing secrets. The one-off tasks never edit.
+  # Previews are signed whenever editing is on, with or without sign-in.
   app_secrets = merge(
     local.database_secrets,
-    var.test_mode_editing ? { PREVIEW_SIGNING_SECRET = var.preview_signing_secret_arn } : {},
+    var.edit_mode != "off" ? { PREVIEW_SIGNING_SECRET = var.preview_signing_secret_arn } : {},
+    var.edit_mode == "jwt" ? {
+      SIGN_IN_CLIENT_SECRET = var.sign_in_client_secret_arn
+      EDIT_JWT_PRIVATE_KEY  = var.session_key_arn
+    } : {},
   )
 
   # The tag doesn't need to exist. The data migration keeps it until a revision
@@ -124,8 +152,18 @@ resource "aws_ecs_express_gateway_service" "this" {
     }
 
     precondition {
-      condition     = !var.test_mode_editing || var.preview_signing_secret_arn != null
-      error_message = "Test mode editing needs preview_signing_secret_arn."
+      condition     = var.edit_mode == "off" || var.preview_signing_secret_arn != null
+      error_message = "Editing (edit_mode \"test\" or \"jwt\") needs preview_signing_secret_arn."
+    }
+
+    precondition {
+      condition     = var.edit_mode != "jwt" || alltrue([for value in local.sign_in_settings : value != null && value != ""])
+      error_message = "edit_mode \"jwt\" needs sign_in_client_secret_arn, session_key_arn, sign_in_client_id, sign_in_allowed_domains, hub_url, edit_jwt_issuer and edit_jwt_audience."
+    }
+
+    precondition {
+      condition     = var.edit_mode != "jwt" || can(regex("^https://[^/?#]+$", coalesce(var.hub_url, "-")))
+      error_message = "hub_url must be the Hub's https address, with no path or trailing slash."
     }
   }
 }

@@ -42,14 +42,67 @@ variable "data_migration_task_role_arn" {
   sensitive   = true
 }
 
-variable "test_mode_editing" {
-  description = "Switch on editing in test mode (EDIT_MODE=test): anyone who can reach the service can edit, without signing in. For development only, until sign-in is delivered."
-  type        = bool
-  default     = false
+variable "edit_mode" {
+  description = "How editing works (EDIT_MODE). \"off\": nobody can edit. \"test\": anyone who can reach the service can edit, without signing in; for development only. \"jwt\": everyone signs in with the OIDC provider to read, and editors and admins can edit."
+  type        = string
+  default     = "off"
+
+  validation {
+    condition     = contains(["off", "test", "jwt"], var.edit_mode)
+    error_message = "edit_mode must be \"off\", \"test\" or \"jwt\"."
+  }
 }
 
 variable "preview_signing_secret_arn" {
-  description = "ARN of the Secrets Manager secret that signs previews (PREVIEW_SIGNING_SECRET, at least 32 characters). Needed when test_mode_editing is true. The execution role must be allowed to read it."
+  description = "ARN of the Secrets Manager secret that signs previews (PREVIEW_SIGNING_SECRET, at least 32 characters). Needed whenever edit_mode isn't \"off\". The execution role must be allowed to read it."
+  type        = string
+  default     = null
+  sensitive   = true
+}
+
+variable "sign_in_client_secret_arn" {
+  description = "ARN of the Secrets Manager secret holding the OIDC client secret (SIGN_IN_CLIENT_SECRET). Needed when edit_mode is \"jwt\". The execution role must be allowed to read it."
+  type        = string
+  default     = null
+  sensitive   = true
+}
+
+variable "session_key_arn" {
+  description = "ARN of the Secrets Manager secret holding the PEM RSA private key that signs the HUB_SESSION cookie (EDIT_JWT_PRIVATE_KEY). Needed when edit_mode is \"jwt\". The execution role must be allowed to read it."
+  type        = string
+  default     = null
+  sensitive   = true
+}
+
+variable "sign_in_client_id" {
+  description = "The OIDC client ID (SIGN_IN_CLIENT_ID). Needed when edit_mode is \"jwt\"."
+  type        = string
+  default     = null
+  sensitive   = true
+}
+
+variable "sign_in_allowed_domains" {
+  description = "Email domains that may sign in, separated by commas (SIGN_IN_ALLOWED_DOMAINS). Needed when edit_mode is \"jwt\"."
+  type        = string
+  default     = null
+  sensitive   = true
+}
+
+variable "hub_url" {
+  description = "The Hub's https address as people see it, with no path (HUB_URL). The sign-in callback is made from it. Needed when edit_mode is \"jwt\"."
+  type        = string
+  default     = null
+  sensitive   = true
+}
+
+variable "edit_jwt_issuer" {
+  description = "The iss of the HUB_SESSION cookie (EDIT_JWT_ISSUER). Needed when edit_mode is \"jwt\"."
+  type        = string
+  default     = null
+}
+
+variable "edit_jwt_audience" {
+  description = "The aud of the HUB_SESSION cookie (EDIT_JWT_AUDIENCE), such as the Hub's host. Needed when edit_mode is \"jwt\"."
   type        = string
   default     = null
   sensitive   = true

@@ -358,7 +358,7 @@ The phase numbers are unchanged, so Phase 8 still follows Phase 6.
 - **Part b:** `EDIT_MODE=jwt` verifies the Lambda@Edge token on every `/edit/*` and `/admin/*` request and looks the email up in `users`. `requireRole` denies by default: no verified identity is 401, a lower or unknown role is 403. Admins manage members at `/admin/members`, which can't remove or demote the last admin or the admin using it. `npm run grant-admin` makes the first admin, and `npm run dev:token` makes local tokens. Read pages say who last edited them.
 - **Done when:** the role checks, members pages, `grant-admin` and "last edited by" are covered by unit, integration and Playwright tests (with and without JavaScript, and axe on the members pages), and `docs/editing.md` has the token spec.
 - **Sign-in:** the app signs people in with Google itself (`/sign-in`, `/sign-in/callback`, `/sign-out`), instead of a Lambda@Edge. The `SignInProvider` interface keeps the routes independent of Google.
-- **Still to do (in `docs/backlog.md`):** the infrastructure settings and secrets for sign-in. Until then the development environment stays in test mode.
+- **Infrastructure:** the development environment uses sign-in (`edit_mode = "jwt"`), with the Google client secret and session key from Secrets Manager. See "Going live" in `docs/editing.md`.
 
 ## Future (not MVP): Phase 7, identity provider
 
