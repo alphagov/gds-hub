@@ -33,4 +33,5 @@ infrastructure
 .github/workflows/deploy.yml
 .github/workflows/plan.yml
 .github/workflows/changes.yml
+.github/actions
 .github/release-paths

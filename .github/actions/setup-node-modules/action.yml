@@ -1,0 +1,49 @@
+name: Set up Node and node_modules
+description: >-
+  Installs the Node version in package.json, then restores node_modules from
+  the cache, or runs npm ci and saves it when the cache has no match.
+
+# Run actions/checkout first: this reads package.json and package-lock.json.
+#
+# node_modules is cached whole, so a hit skips npm ci entirely. The key has
+# everything that changes what npm ci makes: the runner's OS and architecture,
+# the Node version and the lockfile. There are no restore-keys, because a near
+# match would be out of date and npm ci would delete it anyway.
+#
+# This only works because npm ci runs with --ignore-scripts, so nothing in
+# node_modules is built for the machine it was installed on.
+#
+# The cache is saved straight after npm ci, before anything else runs, so
+# nothing a later step writes into node_modules (Vitest's cache, say) is saved.
+# A pull request's cache is kept for that pull request only. It can read the
+# cache main saved, but can't change it.
+
+runs:
+  using: composite
+  steps:
+    # The Node version is read from "engines.node" in package.json, so CI
+    # always matches the repo definition (and the node:<version> Docker image).
+    # No "cache: npm": node_modules is cached instead, below.
+    - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      id: node
+      with:
+        node-version-file: package.json
+
+    - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      id: restore
+      with:
+        path: node_modules
+        key: node-modules-${{ runner.os }}-${{ runner.arch }}-node-${{ steps.node.outputs.node-version }}-${{ hashFiles('package-lock.json') }}
+
+    # --ignore-scripts stops dependency install scripts running in CI, as in
+    # the Dockerfile. The only packages with scripts are esbuild (binary check,
+    # not needed) and fsevents (macOS only).
+    - if: steps.restore.outputs.cache-hit != 'true'
+      shell: bash
+      run: npm ci --ignore-scripts
+
+    - if: steps.restore.outputs.cache-hit != 'true'
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: node_modules
+        key: ${{ steps.restore.outputs.cache-primary-key }}
