@@ -1,8 +1,11 @@
 # The cluster, the app service (ECS Express Mode) and the two one-off task
-# definitions. All three run the same image, with the same database settings.
+# definitions. All three run the same image and find the same database.
 #
-# The database user and password come from the RDS-managed secret's JSON keys.
-# ECS reads them when a task starts, so they never appear in Terraform state.
+# The app signs in as its own database user, hub_app, with a token from its task
+# role (DATABASE_AUTH=iam), so it has no password and can't change the schema or
+# the audit log. The schema and data migration tasks sign in as the master user,
+# whose name and password come from the RDS-managed secret's JSON keys. ECS reads
+# them when a task starts, so they never appear in Terraform state.
 #
 # The deploy pipeline sets the images. It applies the schema migration's image
 # first, runs that task, then applies the service's image, so the schema is
@@ -16,6 +19,15 @@ locals {
     DATABASE_HOST = var.database_address
     DATABASE_PORT = tostring(var.database_port)
     DATABASE_NAME = var.database_name
+  }
+
+  # The app asks AWS for a login token each time it opens a database connection.
+  # The user is made by the schema migration (drizzle/0009_database_roles.sql),
+  # and the app's task role is allowed to sign in as it in the infrastructure
+  # repository. Until the migration has run, nothing can sign in as it.
+  app_database_environment = {
+    DATABASE_AUTH = "iam"
+    DATABASE_USER = "hub_app"
   }
 
   # Test mode lets anyone who can reach the service edit, without signing in.
@@ -49,6 +61,7 @@ locals {
 
   app_environment = merge(
     local.database_environment,
+    local.app_database_environment,
     {
       PORT             = tostring(var.container_port)
       TRUST_PROXY_HOPS = tostring(var.trust_proxy_hops)
@@ -57,6 +70,7 @@ locals {
     var.edit_mode == "jwt" ? local.sign_in_environment : {},
   )
 
+  # The master user, for the one-off tasks only. The app doesn't get it.
   database_secrets = {
     DATABASE_USER     = "${var.database_secret_arn}:username::"
     DATABASE_PASSWORD = "${var.database_secret_arn}:password::"
@@ -65,7 +79,6 @@ locals {
   # Only the service gets the editing secrets. The one-off tasks never edit.
   # Previews are signed whenever editing is on, with or without sign-in.
   app_secrets = merge(
-    local.database_secrets,
     var.edit_mode != "off" ? { PREVIEW_SIGNING_SECRET = var.preview_signing_secret_arn } : {},
     var.edit_mode == "jwt" ? {
       SIGN_IN_CLIENT_SECRET = var.sign_in_client_secret_arn

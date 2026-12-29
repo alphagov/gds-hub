@@ -125,7 +125,7 @@ variable "database_name" {
 }
 
 variable "database_secret_arn" {
-  description = "ARN of the secret RDS manages for the master user (from the database module)."
+  description = "ARN of the secret RDS manages for the master user (from the database module). Only the schema and data migration tasks use it."
   type        = string
   sensitive   = true
 }

@@ -158,7 +158,7 @@ The migrations (`drizzle/0009_database_roles.sql`) make two database users besid
 | `hub_app`                      | the web app in AWS                               | read and write the app's tables, but only add to `audit_log` |
 | `hub_ecs_task_role_assignment` | the one-off ECS task that makes someone an admin | read and change `users`, and add audit entries               |
 
-Neither new user has a password. In AWS they sign in with a token from the task's IAM role (`DATABASE_AUTH=iam`). A task role needs `rds-db:connect` for the user it signs in as. Until the service module sets `DATABASE_AUTH=iam`, the app in AWS still connects as the owner. A local or CI database is unchanged: it keeps using `DATABASE_URL`, and the users exist but can't be signed in to. The migration needs a user who can create roles, which the local Docker database and the RDS master both are.
+Neither new user has a password. In AWS they sign in with a token from the task's IAM role (`DATABASE_AUTH=iam`). A task role needs `rds-db:connect` for the user it signs in as. The service module sets this for the app, so it has no password. The two migration tasks still sign in as the owner, because they create the users and change the schema. A local or CI database is unchanged: it keeps using `DATABASE_URL`, and the users exist but can't be signed in to. The migration needs a user who can create roles, which the local Docker database and the RDS master both are.
 
 When a migration adds a table, `hub_app` gets read and write access to it automatically. Anything else needs a grant in the migration.
 
