@@ -216,5 +216,6 @@ The Phase 2 schema needs two inputs from the developer. They don't exist yet. Wh
 - The planner creates, updates, moves and removes only content-repository pages, with a removal limit. A reset puts back pages changed in the database, production never accepts a reset, and redirects can't loop.
 - Migration `0010` adds `content_sync_runs` and `content_sync_seen_jtis`.
 - Images (DX-395): the sync copies them to a private assets bucket and rewrites page links, and the app serves them at `/content-assets/*` to people who are signed in. CloudFront no longer forwards to the bucket. See [progress-phase16.md](progress-phase16.md#images-dx-395).
+- The service module and development stack can pass the `CONTENT_SYNC_*` settings to ECS, reading the bucket names from SSM. It is switched off until the Lambda and its signing key exist: see [progress-phase16.md](progress-phase16.md).
 - Not built: CloudFront invalidation (nothing is cached) and the Lambda's code (missing packages).
 - **Not run in the sandbox:** Vitest, Playwright, the migration and Terraform. The new unit tests pass through a `node:test` shim. Lint and typecheck pass. See [progress-phase16.md](progress-phase16.md).

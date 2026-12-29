@@ -160,12 +160,57 @@ No packages are missing. `express-rate-limit` is a dependency and is installed i
 - Create the assets bucket: private, public access blocked, TLS only, encrypted, versioned. No bucket policy for CloudFront, and no origin access control.
 - App task role: `s3:GetObject` on the upload bucket, and `s3:GetObject` and `s3:PutObject` on the assets bucket. No CloudFront invalidation permission.
 - Publish the upload and assets bucket names to SSM (`/hub/<environment>/content-sync/upload-bucket-name` and `.../assets-bucket-name`). The `assets-bucket-domain` parameter isn't read any more.
-- Not done in this repository yet: passing the bucket names and the other `CONTENT_SYNC_*` settings to the service as environment variables. Decide how the service module reads them from SSM without committing their values.
+- Passing the bucket names and the other `CONTENT_SYNC_*` settings to the service is done: see Passing the settings to ECS below.
 
 ### Follow-ups
 
-- Pass the `CONTENT_SYNC_*` settings to the ECS service (Phase 16c).
+- Pass the `CONTENT_SYNC_*` settings to the ECS service: done, but switched off (see Passing the settings to ECS).
 - Delete unused images, and re-check pages when an image leaves the manifest (backlog, DX-395).
 - Image metadata and size limits (backlog, DX-395).
 - A Playwright test for images, if the end-to-end servers get an assets bucket (backlog, DX-395).
 - The content repository's check should enforce alt text and the allowed extensions (Phase 16a).
+
+## Passing the settings to ECS (DX-395)
+
+**Date:** 2026-12-29
+
+**Status:** Terraform and docs only, switched off. `content_sync` stays `false`, so a plan should show no change to the service. No Terraform is installed in the sandbox, so `terraform fmt -check -recursive` and `terraform validate` have not run: the developer runs both on the host. Lint, typecheck, `npm test`, `npm run test:e2e` and the two `check:` scripts were run in the sandbox because the repository changed (see the commit message for the results).
+
+### What was built
+
+- `modules/service`: `content_sync_enabled` and the seven `content_sync_*` variables. When it is true, the service (not the one-off tasks) gets the `CONTENT_SYNC_*` environment variables. A precondition refuses the plan if any is missing, because the app needs all of them or none.
+- `environments/development`: when `local.content_sync` is true, the two bucket names are read from `/hub/development/content-sync/upload-bucket-name` and `.../assets-bucket-name`. `CONTENT_SYNC_ENVIRONMENT` is the stack's own environment name. Four values come from the environment's tfvars: `content_sync_public_key`, `content_sync_key_id`, `content_sync_issuer` and `content_sync_audience`. Placeholders are in `terraform.tfvars.example`.
+
+### Decisions
+
+- **tfvars, not SSM, for the four values.** They describe the sync Lambda's signing key and token, which no stack publishes yet. They go in the `TFVARS` secret as `allowed_cidrs` and `sign_in_client_id` do, so nothing is committed. They default to `null`, so a plan works without them until the switch is on.
+- **The switch is a code change.** `local.content_sync` stays a local, so turning the sync on is an explicit, reviewed edit.
+- **Plain environment values, not ECS secrets.** None of the seven is a credential: the key is a public key. This also means the execution role needs no new permission.
+
+### Steps to run on the host
+
+```sh
+cd infrastructure/terraform
+terraform fmt -check -recursive
+cd environments/development
+terraform init -backend=false
+terraform validate
+```
+
+With the switch off, `terraform plan` against the real state should show no change to the service.
+
+### Turning the sync on later
+
+1. The infrastructure repository's change is merged and applied: bootstrap locally first, then the environments stack. An administrator creates the header secret by hand (see that repository's README).
+2. The sync Lambda and its KMS key exist. Add the four `content_sync_*` values to the `TFVARS` secret.
+3. Change `content_sync = false` to `true` in `environments/development/main.tf`, and check the plan before it applies.
+
+### Blockers and missing packages
+
+No packages are missing. Terraform isn't installed in the sandbox.
+
+### Follow-ups
+
+- The Lambda, its KMS key, and the content repository's upload role (Phase 16a, outside this repository).
+- Turn `content_sync` on once the steps above are done (Phase 16c).
+- Production: the same values in its tfvars, once a production stack exists (backlog).

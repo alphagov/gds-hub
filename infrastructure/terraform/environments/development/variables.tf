@@ -63,3 +63,36 @@ variable "hub_url" {
   type        = string
   sensitive   = true
 }
+
+# The content sync's settings that don't come from the infrastructure
+# repository's SSM parameters. They are only needed once local.content_sync in
+# main.tf is true, so they default to null and the plan refuses to go on
+# without them only then. They describe the sync Lambda's signing key and token.
+
+variable "content_sync_public_key" {
+  description = "The PEM public key (P-256) of the KMS key the sync Lambda signs its token with (CONTENT_SYNC_PUBLIC_KEY)."
+  type        = string
+  default     = null
+  sensitive   = true
+}
+
+variable "content_sync_key_id" {
+  description = "The ID of that KMS key (CONTENT_SYNC_KEY_ID)."
+  type        = string
+  default     = null
+  sensitive   = true
+}
+
+variable "content_sync_issuer" {
+  description = "The iss of the sync Lambda's token (CONTENT_SYNC_ISSUER)."
+  type        = string
+  default     = null
+  sensitive   = true
+}
+
+variable "content_sync_audience" {
+  description = "The aud of the sync Lambda's token (CONTENT_SYNC_AUDIENCE)."
+  type        = string
+  default     = null
+  sensitive   = true
+}

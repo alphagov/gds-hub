@@ -47,6 +47,18 @@ locals {
     var.edit_jwt_audience,
   ]
 
+  # The content sync: the app turns the endpoint on only when it has every one
+  # of these, so they are given together or not at all.
+  content_sync_environment = {
+    CONTENT_SYNC_ENVIRONMENT   = var.content_sync_environment
+    CONTENT_SYNC_BUCKET        = var.content_sync_upload_bucket
+    CONTENT_SYNC_ASSETS_BUCKET = var.content_sync_assets_bucket
+    CONTENT_SYNC_PUBLIC_KEY    = var.content_sync_public_key
+    CONTENT_SYNC_KEY_ID        = var.content_sync_key_id
+    CONTENT_SYNC_ISSUER        = var.content_sync_issuer
+    CONTENT_SYNC_AUDIENCE      = var.content_sync_audience
+  }
+
   app_environment = merge(
     local.database_environment,
     {
@@ -55,6 +67,7 @@ locals {
     },
     var.edit_mode == "test" ? local.test_mode_editing_environment : {},
     var.edit_mode == "jwt" ? local.sign_in_environment : {},
+    var.content_sync_enabled ? local.content_sync_environment : {},
   )
 
   database_secrets = {
@@ -159,6 +172,11 @@ resource "aws_ecs_express_gateway_service" "this" {
     precondition {
       condition     = var.edit_mode != "jwt" || alltrue([for value in local.sign_in_settings : value != null && value != ""])
       error_message = "edit_mode \"jwt\" needs sign_in_client_secret_arn, session_key_arn, sign_in_client_id, sign_in_allowed_domains, hub_url, edit_jwt_issuer and edit_jwt_audience."
+    }
+
+    precondition {
+      condition     = !var.content_sync_enabled || alltrue([for value in values(local.content_sync_environment) : value != null && value != ""])
+      error_message = "content_sync_enabled needs content_sync_environment, content_sync_upload_bucket, content_sync_assets_bucket, content_sync_public_key, content_sync_key_id, content_sync_issuer and content_sync_audience."
     }
 
     precondition {

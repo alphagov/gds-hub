@@ -232,3 +232,62 @@ variable "migration_task_memory" {
   type        = number
   default     = 1024
 }
+
+variable "content_sync_enabled" {
+  description = "Give the service the content sync's settings (the CONTENT_SYNC_ variables), which turns on POST /internal/content-sync in the app. The app needs all of them or none, so every content_sync_ value below is needed when this is true. The one-off tasks never get them."
+  type        = bool
+  default     = false
+}
+
+variable "content_sync_environment" {
+  description = "The environment the sync is for, \"development\" or \"production\" (CONTENT_SYNC_ENVIRONMENT). A manifest for any other environment is refused."
+  type        = string
+  default     = null
+
+  validation {
+    condition     = var.content_sync_environment == null || contains(["development", "production"], coalesce(var.content_sync_environment, "-"))
+    error_message = "content_sync_environment must be \"development\" or \"production\"."
+  }
+}
+
+variable "content_sync_upload_bucket" {
+  description = "Name of the upload bucket the content repository writes to (CONTENT_SYNC_BUCKET)."
+  type        = string
+  default     = null
+  sensitive   = true
+}
+
+variable "content_sync_assets_bucket" {
+  description = "Name of the private bucket the sync copies images to and the app serves them from (CONTENT_SYNC_ASSETS_BUCKET)."
+  type        = string
+  default     = null
+  sensitive   = true
+}
+
+variable "content_sync_public_key" {
+  description = "The PEM public key (P-256) of the KMS key the Lambda signs its token with (CONTENT_SYNC_PUBLIC_KEY)."
+  type        = string
+  default     = null
+  sensitive   = true
+}
+
+variable "content_sync_key_id" {
+  description = "The ID of that KMS key, which the token names in its header (CONTENT_SYNC_KEY_ID)."
+  type        = string
+  default     = null
+  sensitive   = true
+}
+
+variable "content_sync_issuer" {
+  description = "The iss of the Lambda's token (CONTENT_SYNC_ISSUER)."
+  type        = string
+  default     = null
+  sensitive   = true
+}
+
+variable "content_sync_audience" {
+  description = "The aud of the Lambda's token (CONTENT_SYNC_AUDIENCE)."
+  type        = string
+  default     = null
+  sensitive   = true
+}

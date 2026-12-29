@@ -26,8 +26,10 @@ locals {
 
   # The content sync (Phase 16). Its resources, its sync header secret and the
   # buckets are in the infrastructure repository. Set this to true once that
-  # repository has applied them: this stack then opens the sync endpoint in the
-  # regional WAF. /internal/* is blocked for everyone else either way. The
+  # repository has applied them and the content_sync_ values are in the
+  # environment's tfvars: this stack then gives the app its CONTENT_SYNC_
+  # settings, reading the bucket names from SSM, and opens the sync endpoint in
+  # the regional WAF. /internal/* is blocked for everyone else either way. The
   # images the sync copies are served by the app, not by CloudFront.
   content_sync = false
 
@@ -115,6 +117,14 @@ data "aws_ssm_parameter" "role" {
   name = "/hub/${local.environment}/roles/${each.key}"
 }
 
+# The content sync's bucket names, published by the infrastructure repository.
+# The values are sensitive, so they stay out of plan output.
+data "aws_ssm_parameter" "content_sync" {
+  for_each = local.content_sync ? toset(["upload-bucket-name", "assets-bucket-name"]) : toset([])
+
+  name = "/hub/${local.environment}/content-sync/${each.key}"
+}
+
 module "service" {
   source = "../../modules/service"
 
@@ -146,6 +156,15 @@ module "service" {
   hub_url                         = var.hub_url
   edit_jwt_issuer                 = local.edit_jwt_issuer
   edit_jwt_audience               = local.edit_jwt_audience
+
+  content_sync_enabled       = local.content_sync
+  content_sync_environment   = local.environment
+  content_sync_upload_bucket = try(data.aws_ssm_parameter.content_sync["upload-bucket-name"].value, null)
+  content_sync_assets_bucket = try(data.aws_ssm_parameter.content_sync["assets-bucket-name"].value, null)
+  content_sync_public_key    = var.content_sync_public_key
+  content_sync_key_id        = var.content_sync_key_id
+  content_sync_issuer        = var.content_sync_issuer
+  content_sync_audience      = var.content_sync_audience
 
   # CloudFront and the load balancer both add to X-Forwarded-For.
   trust_proxy_hops = 2

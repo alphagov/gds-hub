@@ -30,3 +30,14 @@ create_service = false
 #   terraform apply \
 #     -var "app_image=$(terraform output -raw service_image)" \
 #     -var "schema_migration_image=$(terraform output -raw schema_migration_image)"
+
+# The content sync. Only needed once local.content_sync in main.tf is true,
+# which also needs the infrastructure repository's buckets and header secret.
+# The values describe the sync Lambda's KMS signing key and its token.
+# The public key is several lines, so write it as a heredoc:
+# content_sync_public_key = <<-EOT
+#   <PEM public key of the Lambda's signing key>
+# EOT
+# content_sync_key_id     = "<KMS key ID>"
+# content_sync_issuer     = "<iss the Lambda puts in its token>"
+# content_sync_audience   = "<aud the Lambda puts in its token>"

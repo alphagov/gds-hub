@@ -416,7 +416,7 @@ The phase numbers are unchanged, so Phase 8 still follows Phase 6.
   - The SSM parameters are `/hub/<environment>/content-sync/upload-bucket-name` and `/hub/<environment>/content-sync/assets-bucket-name`, holding the buckets' names for the app's `CONTENT_SYNC_BUCKET` and `CONTENT_SYNC_ASSETS_BUCKET` settings.
   - The deploy and plan roles may read the secret and both parameters.
   - The assets bucket has no public access and no bucket policy for CloudFront. Only the app's task role can read and write it.
-  - This stack's `content_sync` switch, in `environments/development/main.tf`, turns the sync on once `gds-hub-infra` has applied.
+  - This stack's `content_sync` switch, in `environments/development/main.tf`, turns the sync on once `gds-hub-infra` has applied and the Lambda's `content_sync_public_key`, `content_sync_key_id`, `content_sync_issuer` and `content_sync_audience` are in the environment's tfvars. The switch then gives the service all seven `CONTENT_SYNC_*` settings, reading the bucket names from SSM. It is a code change, so turning it on is reviewed.
 
 - **Prerequisite:** production's service Terraform, which doesn't exist yet.
 - **Done when:**
