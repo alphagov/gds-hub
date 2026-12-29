@@ -5,18 +5,18 @@
 
 ## Done when (part c)
 
-- Unit tests cover the validator, planner and token check: written and run through the shim. Link rewriting: not built (see Images).
+- Unit tests cover the validator, planner and token check: written and run through the shim. Link rewriting: built in DX-395 (see Images).
 - Integration tests: written, not yet run. They cover one audit row for each real change and none for an unchanged file, moves writing redirects, a reset leaving other data alone, a failure writing nothing, a replayed `jti`, an older run, production refusing `reset`, and a manifest that breaks its schema.
 - A synthetic manifest applied twice changes nothing the second time: in the integration test.
 - Lint and typecheck green; test and test:e2e to run on the host.
-- Not built: images, CloudFront invalidation and the Lambda's code. See Blockers.
+- Not built here: CloudFront invalidation (nothing is cached) and the Lambda's code. Images were added by DX-395: see Images below.
 
 ## What was built
 
 - **Part b, this repository:**
   - The regional WAF allows `POST /internal/content-sync` only with the sync header, and blocks every other `/internal` path before the CloudFront rule.
-  - CloudFront blocks `/internal/*`, and has a `/content-assets/*` behaviour on the private assets bucket with its own headers policy.
-  - Development reads the header secret and the assets bucket domain from `gds-hub-infra`. `local.content_sync = false` keeps the allow rule and the behaviour off. All new AWS resources are in `gds-hub-infra`.
+  - CloudFront blocks `/internal/*`. (It also had a `/content-assets/*` behaviour on the assets bucket. DX-395 removed it: the app serves images instead. See Images below.)
+  - Development reads the header secret from `gds-hub-infra`. `local.content_sync = false` keeps the allow rule off. All new AWS resources are in `gds-hub-infra`.
 - **Part c:**
   - `POST /internal/content-sync`:
     - It reads a `Bearer` token from `Authorization` and never reads the body. Every response is `Cache-Control: no-store`.
@@ -59,16 +59,17 @@
 
 All or none. Partial settings stop the app starting.
 
-| Variable                   | What                                           |
-| -------------------------- | ---------------------------------------------- |
-| `CONTENT_SYNC_ENVIRONMENT` | `development` or `production`                  |
-| `CONTENT_SYNC_BUCKET`      | The upload bucket's name, from `gds-hub-infra` |
-| `CONTENT_SYNC_PUBLIC_KEY`  | The KMS signing key's public key, PEM          |
-| `CONTENT_SYNC_KEY_ID`      | The key ID the Lambda puts in the token header |
-| `CONTENT_SYNC_ISSUER`      | The token's `iss`                              |
-| `CONTENT_SYNC_AUDIENCE`    | The token's `aud`                              |
+| Variable                     | What                                                                         |
+| ---------------------------- | ---------------------------------------------------------------------------- |
+| `CONTENT_SYNC_ENVIRONMENT`   | `development` or `production`                                                |
+| `CONTENT_SYNC_BUCKET`        | The upload bucket's name, from `gds-hub-infra`                               |
+| `CONTENT_SYNC_ASSETS_BUCKET` | The private assets bucket's name, where images are copied to and served from |
+| `CONTENT_SYNC_PUBLIC_KEY`    | The KMS signing key's public key, PEM                                        |
+| `CONTENT_SYNC_KEY_ID`        | The key ID the Lambda puts in the token header                               |
+| `CONTENT_SYNC_ISSUER`        | The token's `iss`                                                            |
+| `CONTENT_SYNC_AUDIENCE`      | The token's `aud`                                                            |
 
-The task role needs `s3:GetObject` on the upload bucket (in `gds-hub-infra`).
+The task role needs `s3:GetObject` on the upload bucket and `s3:GetObject` and `s3:PutObject` on the assets bucket (in `gds-hub-infra`).
 
 ## Steps to run on the host
 
@@ -88,15 +89,83 @@ With `content_sync = false`, the plan should show only the two `block-internal` 
 ## Blockers and missing packages
 
 - `@aws-sdk/client-kms`: needed for the Lambda's code.
-- `@aws-sdk/client-cloudfront`: needed for CloudFront invalidation.
-- An image library such as `sharp`: needed to check and re-encode images without metadata.
+- `@aws-sdk/client-cloudfront`: only if something CloudFront-cached needs invalidating. Images aren't cached, so DX-395 doesn't need it.
 - Vitest and Playwright can't run in the sandbox (no Linux `rolldown` binding), and there's no database or Terraform.
 
 ## Follow-ups
 
-- Images: copying, link rewriting and limiting `markdown.ts` to `/content-assets/` images, once the image library is added (Phase 16c).
-- CloudFront invalidation and the Lambda's code, once their packages are added (Phase 16c).
+- Images: done in DX-395 (below). `markdown.ts` is deliberately not limited to `/content-assets/` images, so migrated pages keep theirs.
+- The Lambda's code, once `@aws-sdk/client-kms` is added (Phase 16c).
 - Strip markdown syntax from indexed page text (Phase 16c, from Phase 10).
 - Two renames in one run that reuse each other's names (x to y and w to x) keep the right pages but lose the redirect from w, because `x.md` matches the page `x` by slug before by content (Phase 16c, in `docs/backlog.md`).
-- Sign-in on every CloudFront behaviour, including `/content-assets/*` (Phase 16b, in `docs/backlog.md`).
 - Runbook for a failed sync, and the first-sync steps (Phase 16c handover).
+
+## Images (DX-395)
+
+**Date:** 2026-12-29
+**Status:** code written and checked in the sandbox with `express-rate-limit` installed. `npm run lint`, `npm run typecheck`, the full `npm test` (1,706 tests, including the image unit tests, the sync with images against a real database and the image route) and `npm run test:e2e` (247 passed, 8 skipped) all pass, as do `npm run check:no-migration-data` and `npm run check:no-aws-identifiers`. No Terraform is installed here, so the Terraform change was only read: run `terraform fmt -check -recursive` and `terraform validate` in `environments/development` on the host.
+
+### What was built
+
+- **Images are served by the app,** at `/content-assets/<section>/<path>`, after the sign-in check every page has. CloudFront no longer forwards to the bucket, so an image can't be fetched without signing in. The route and its service:
+  - look only at addresses that match the manifest's image-path pattern, so `..` and other sections can't get through;
+  - takes the content type from the extension, never from the bucket;
+  - sets `nosniff`, `Content-Security-Policy: default-src 'none'; sandbox; frame-ancestors 'none'`, `Cross-Origin-Resource-Policy: same-origin` and `Cache-Control: private, max-age=300`;
+  - is page not found when the image is missing or the app has no assets bucket, and a 500 when the bucket can't be read.
+- **The sync copies images.** For each image in the manifest that changed (every one in a reset) it reads the object from the upload bucket, checks its size and SHA-256, checks its first bytes against its extension (PNG, JPEG, GIF or WebP; SVG is still refused) and writes it to the assets bucket at the image's own path, as `image/png` and so on. This happens after the plan is known to be good and before the database transaction, so a refused run copies nothing.
+- **Links are rewritten.** `../images/policies/chart.png` in a page becomes `/content-assets/policies/chart.png` before the page is compared and stored. A relative link that isn't to an image in the same manifest, or that has a query, fragment, backslash or `%`, refuses the run. Links to other sites and links starting with `/` are left alone.
+- **Applied files include images,** so the next run copies only changed ones. The planner still sees only page files.
+- **New setting:** `CONTENT_SYNC_ASSETS_BUCKET`, with the other `CONTENT_SYNC_` settings: all or none.
+- **Terraform:** the `/content-assets/*` behaviour, origin access control, response headers policy, their variables, the assets bucket domain lookup and the `cloudfront_distribution_arn` output were removed from `modules/cdn` and the development stack.
+
+### Key files
+
+- `src/routes/content-assets.ts`, `src/services/content-sync/content-asset-service.ts`, `src/content-sync/images.ts`, `src/content-sync/image-links.ts`
+- `src/content-sync/object-store.ts` and `s3-object-store.ts` (`ContentAssetStore`, `s3AssetStore`)
+- `src/services/content-sync/content-sync-service.ts` (`copyImages`, image-aware `readDrafts` and `processRun`)
+- `src/config.ts`, `src/app.ts`, `src/server.ts`
+- `infrastructure/terraform/modules/cdn`, `environments/development`
+- Tests: `test/unit/content-assets-routes.test.ts`, `test/unit/content-asset-service.test.ts`, `test/unit/content-sync/images.test.ts`, `image-links.test.ts`, `s3-object-store.test.ts`, `test/integration/content-sync.test.ts` ("a sync with images")
+
+### Decisions
+
+- **The app serves images, not CloudFront.** Sign-in is in the app, and CloudFront can't verify the `HUB_SESSION` token (no Lambda@Edge, and a CloudFront Function can't check an RS256 signature). A route straight to the bucket would be open to anyone on the IP allow-list who knew a path. The cost is that images pass through the app, which suits an internal site with little traffic.
+- **Images are keyed by path, not hash.** Readable links and no extra mapping. A changed image replaces the old one, and browsers keep it for five minutes at most. It means a development pull request can change an image another open pull request uses; development is only a preview.
+- **No new package.** The file type is checked from the first bytes, and nothing is re-encoded, so no image library is needed. Metadata, size and pixel limits are left out on purpose (backlog).
+- **`markdown.ts` is unchanged.** It still allows `https` images and relative links, so migrated pages that link to `MIGRATION_ASSET_BASE_PATH` keep working.
+- **No Playwright test.** The end-to-end servers have no assets bucket, and a test-only store would be a new code path in the production server. The route's sign-in behaviour is tested over real HTTP in Vitest instead.
+- **Pages that aren't read again.** A page whose file hasn't changed isn't downloaded, so it isn't re-checked if a later manifest drops an image it links to (backlog).
+
+### Steps to run on the host
+
+```sh
+docker compose up -d db
+npm install
+npm run lint && npm run typecheck
+npm test
+npm run db:seed && npm run test:e2e
+npm run check:no-aws-identifiers && npm run check:no-migration-data
+cd infrastructure/terraform && terraform fmt -check -recursive
+cd environments/development && terraform validate && terraform plan
+```
+
+With `content_sync = false`, the plan should show the content-assets origin, behaviour, origin access control and response headers policy are not in it (they were never created while the switch was off), and the `cloudfront_distribution_arn` output is gone.
+
+### Blockers and missing packages
+
+No packages are missing. `express-rate-limit` is a dependency and is installed in the sandbox now.
+
+### What `gds-hub-infra` must do
+
+- Create the assets bucket: private, public access blocked, TLS only, encrypted, versioned. No bucket policy for CloudFront, and no origin access control.
+- App task role: `s3:GetObject` on the upload bucket, and `s3:GetObject` and `s3:PutObject` on the assets bucket. No CloudFront invalidation permission.
+- Publish the upload and assets bucket names to SSM (`/hub/<environment>/content-sync/upload-bucket-name` and `.../assets-bucket-name`). The `assets-bucket-domain` parameter isn't read any more.
+- Not done in this repository yet: passing the bucket names and the other `CONTENT_SYNC_*` settings to the service as environment variables. Decide how the service module reads them from SSM without committing their values.
+
+### Follow-ups
+
+- Pass the `CONTENT_SYNC_*` settings to the ECS service (Phase 16c).
+- Delete unused images, and re-check pages when an image leaves the manifest (backlog, DX-395).
+- Image metadata and size limits (backlog, DX-395).
+- A Playwright test for images, if the end-to-end servers get an assets bucket (backlog, DX-395).
+- The content repository's check should enforce alt text and the allowed extensions (Phase 16a).

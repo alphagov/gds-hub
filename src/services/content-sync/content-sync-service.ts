@@ -1,5 +1,7 @@
 import { createHash } from "node:crypto";
 import { parsePageFile, type PageDraft } from "../../content-sync/front-matter.js";
+import { rewriteImageLinks } from "../../content-sync/image-links.js";
+import { imageContentType, imageMatchesExtension } from "../../content-sync/images.js";
 import {
   MAX_MANIFEST_BYTES,
   pageFileTarget,
@@ -7,10 +9,12 @@ import {
   type ContentSyncEnvironment,
   type ContentSyncMode,
   type Manifest,
+  type ManifestFile,
 } from "../../content-sync/manifest.js";
 import {
   ObjectStoreError,
   objectKey,
+  type ContentAssetStore,
   type ContentObjectStore,
 } from "../../content-sync/object-store.js";
 import {
@@ -73,6 +77,8 @@ export interface ContentSyncSettings {
 export interface ContentSyncDependencies {
   readonly repositories: Repositories;
   readonly store: ContentObjectStore;
+  /** Where images are copied to, for the app to serve. */
+  readonly assets: ContentAssetStore;
   readonly logger: Logger;
   readonly settings: ContentSyncSettings;
   /** How often to look for waiting runs, in case a trigger was missed. */
@@ -215,7 +221,7 @@ async function eachLimited<T>(
 export function createContentSyncService(
   dependencies: ContentSyncDependencies,
 ): ContentSyncService {
-  const { repositories: repos, store, settings } = dependencies;
+  const { repositories: repos, store, assets, settings } = dependencies;
   const logger = dependencies.logger.child({ component: "content-sync" });
   const { environment } = settings;
   const allowedModes = allowedModesFor(settings);
@@ -389,7 +395,11 @@ export function createContentSyncService(
   };
 
   /** Downloads and reads the page files that changed. Throws if any can't be used. */
-  const readDrafts = async (files: readonly PlanFile[], sizes: ReadonlyMap<string, number>) => {
+  const readDrafts = async (
+    files: readonly PlanFile[],
+    sizes: ReadonlyMap<string, number>,
+    imagePaths: ReadonlySet<string>,
+  ) => {
     const drafts = new Map<string, PageDraft>();
     const issues: string[] = [];
     await eachLimited(files, DOWNLOAD_CONCURRENCY, async (file) => {
@@ -417,13 +427,62 @@ export function createContentSyncService(
         return;
       }
       const parsed = parsePageFile(text, target);
-      if (parsed.ok) drafts.set(file.path, parsed.draft);
-      else issues.push(...parsed.issues.map((issue) => `${file.path}: ${issue}`));
+      if (!parsed.ok) {
+        issues.push(...parsed.issues.map((issue) => `${file.path}: ${issue}`));
+        return;
+      }
+      const linked = rewriteImageLinks(parsed.draft.bodyMarkdown, file.path, imagePaths);
+      if (linked.ok) drafts.set(file.path, { ...parsed.draft, bodyMarkdown: linked.markdown });
+      else issues.push(...linked.issues.map((issue) => `${file.path}: ${issue}`));
     });
     if (issues.length > 0) {
       throw new SyncPlanError(issues.sort().slice(0, MAX_PAGE_ISSUES).join("; "));
     }
     return drafts;
+  };
+
+  /**
+   * Copies the images that changed to the assets bucket, checking each one
+   * against the manifest and its extension first. A reset copies every image.
+   * Throws if any can't be used, before anything is written to the database.
+   */
+  const copyImages = async (
+    files: readonly ManifestFile[],
+    previous: ReadonlyMap<string, string>,
+    mode: ContentSyncMode,
+  ): Promise<number> => {
+    const changed = files.filter(
+      (file) => mode === "reset" || previous.get(file.path) !== file.sha256,
+    );
+    const issues: string[] = [];
+    await eachLimited(changed, DOWNLOAD_CONCURRENCY, async (file) => {
+      const contentType = imageContentType(file.path);
+      if (contentType === undefined) {
+        issues.push(`${file.path}: not an image file`);
+        return;
+      }
+      let stored;
+      try {
+        stored = await store.get(objectKey(file.sha256), file.size);
+      } catch (error) {
+        if (!(error instanceof ObjectStoreError) || error.kind === "failed") throw error;
+        issues.push(`${file.path}: ${error.message}`);
+        return;
+      }
+      if (stored.body.length !== file.size || sha256Hex(stored.body) !== file.sha256) {
+        issues.push(`${file.path}: the object does not match its size and SHA-256`);
+        return;
+      }
+      if (!imageMatchesExtension(file.path, stored.body)) {
+        issues.push(`${file.path}: the file is not the type its extension says`);
+        return;
+      }
+      await assets.put(file.path, stored.body, contentType);
+    });
+    if (issues.length > 0) {
+      throw new SyncPlanError(issues.sort().slice(0, MAX_PAGE_ISSUES).join("; "));
+    }
+    return changed.length;
   };
 
   /** Writes a plan through the repositories, in the open transaction. */
@@ -495,8 +554,20 @@ export function createContentSyncService(
     }
 
     const pageFiles = manifest.files.filter((file) => file.kind === "page");
+    const imageFiles = manifest.files.filter((file) => file.kind === "image");
     const sizes = new Map(pageFiles.map((file) => [file.path, file.size]));
-    const previous = new Map((last?.appliedFiles ?? []).map((file) => [file.path, file.sha256]));
+    // The last run's applied files are pages and images, kept apart here.
+    const applied = last?.appliedFiles ?? [];
+    const previous = new Map(
+      applied
+        .filter((file) => pageFileTarget(file.path) !== undefined)
+        .map((file) => [file.path, file.sha256]),
+    );
+    const previousImages = new Map(
+      applied
+        .filter((file) => pageFileTarget(file.path) === undefined)
+        .map((file) => [file.path, file.sha256]),
+    );
     const pages = (await tx.pages.list()).map(toExistingPage);
     const wanted = filesToDownload(
       manifest.mode,
@@ -504,7 +575,7 @@ export function createContentSyncService(
       previous,
       new Set(pages.map((page) => page.slug)),
     );
-    const drafts = await readDrafts(wanted, sizes);
+    const drafts = await readDrafts(wanted, sizes, new Set(imageFiles.map((file) => file.path)));
     const services = await tx.productTeamServices.list();
     const redirects = await tx.redirects.list();
 
@@ -523,6 +594,11 @@ export function createContentSyncService(
       },
     });
 
+    // Images go first, and only once the plan is known to be good, so a refused
+    // run copies nothing. A run that then fails leaves images nothing links to yet.
+    const imagesCopied = await copyImages(imageFiles, previousImages, manifest.mode);
+    logger.info("content sync images copied", { runId: run.id, count: imagesCopied });
+
     const actor = systemActor("content_sync", { requestId: String(run.id) });
     return await tx.transaction(async (inner) => {
       const written = await applyPlan(inner, plan, actor, changeSummaryFor(run));
@@ -530,7 +606,10 @@ export function createContentSyncService(
       const finished = await inner.contentSync.finishRun(run.id, "running", {
         status: "succeeded",
         ...counts,
-        appliedFiles: [...plan.appliedFiles],
+        appliedFiles: [
+          ...plan.appliedFiles,
+          ...imageFiles.map(({ path, sha256 }) => ({ path, sha256 })),
+        ],
         errorSummary: null,
       });
       // Marked failed meanwhile: undo the changes rather than contradict it.

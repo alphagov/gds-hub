@@ -18,6 +18,7 @@ import { presentContents } from "./presenters/contents.js";
 import { adminRouter } from "./routes/admin.js";
 import { assetsRouter } from "./routes/assets.js";
 import { catalogueRouter } from "./routes/catalogue.js";
+import { contentAssetsRouter } from "./routes/content-assets.js";
 import { contentSyncRouter, type ContentSyncRateLimit } from "./routes/content-sync.js";
 import { contentRouter } from "./routes/content.js";
 import { editRouter } from "./routes/edit.js";
@@ -28,6 +29,7 @@ import { testOnlyRouter } from "./routes/test-only.js";
 import type { MemberAdminService } from "./services/admin/member-admin-service.js";
 import type { AuditService } from "./services/audit/audit-service.js";
 import type { CatalogueService } from "./services/catalogue/catalogue-service.js";
+import type { ContentAssetService } from "./services/content-sync/content-asset-service.js";
 import type { ContentSyncService } from "./services/content-sync/content-sync-service.js";
 import type { EditService } from "./services/editing/edit-service.js";
 import { createPreviewService } from "./services/editing/preview-service.js";
@@ -89,6 +91,11 @@ export interface AppDependencies {
     /** Requests allowed per client address. The route has its own default. */
     rateLimit?: ContentSyncRateLimit;
   };
+  /**
+   * The images the content sync copied, served at /content-assets/ to people
+   * who can read the Hub. Leave it out and the address is page not found.
+   */
+  contentAssets?: ContentAssetService;
 }
 
 /** Builds the Express app. Does not start listening. */
@@ -102,6 +109,7 @@ export function createApp({
   history,
   editing,
   contentSync,
+  contentAssets,
 }: AppDependencies): Express {
   const app = express();
   // The contents is on every page, so production reuses one read for a few seconds.
@@ -147,6 +155,10 @@ export function createApp({
     app.use(signInRouter(renderer, provider, session, { secure }));
     // Everyone signs in to read the Hub. The edit and admin routes still check the role they need.
     app.use(requireRole(editing.identity, "viewer"));
+  }
+  if (contentAssets !== undefined) {
+    // After the sign-in check above, so an image is read only by someone who can read a page.
+    app.use(contentAssetsRouter(contentAssets));
   }
   app.use(catalogueRouter(renderer, catalogue, content, history));
   app.use(contentRouter(renderer, content, history));

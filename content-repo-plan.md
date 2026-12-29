@@ -39,7 +39,7 @@ Long-form pages (the `pages` table: `policy`, `service_guide`, `guidance`, `gene
   - The app's tasks run in the public subnets, and the VPC has **no NAT gateway**. The private subnets only hold RDS and have no route out.
   - A Lambda inside the VPC therefore can't reach the app, S3 or KMS without a NAT gateway or VPC endpoints, which cost money in each account. There is no service discovery to reach the tasks directly.
 - **The app can already reach S3:** the tasks' security group allows HTTPS out, and they have public IPs.
-- **CloudFront caches only `/assets/*` today.** Content images need a new path behaviour.
+- **CloudFront caches only `/assets/*` today.** Content images need no new behaviour: the app serves them, behind sign-in (DX-395), so they pass through the default one and are never cached by CloudFront.
 - **What the audit code accepts** (`src/repositories/repository.ts`, `src/services/audit/actor.ts`, `src/presenters/last-edited.ts`):
   - It accepts a person's email address or a `SYSTEM_ACTORS` name.
   - A system actor's changes show as "Last edited on DATE".
@@ -99,11 +99,10 @@ It uploads to the upload bucket, in the environment's own account:
   4. Validate every changed page with the Hub's rules, and every image (see "Images").
   5. Apply everything in **one transaction** through `repos.pages` and `repos.redirects`. The actor is `system:content_sync`.
   6. Copy accepted images to the assets bucket.
-  7. Invalidate the changed paths in CloudFront.
 - **Modes for each environment.** The Hub's own config says which modes it accepts: development `apply` and `reset`, production `apply` only. The limit on how many pages one sync may remove always applies on production.
 - **Limits for each run:** the number of files, each file's size and the total bytes are capped. Images are copied as streams, not held in memory.
 - **All or nothing.** If anything fails, nothing is written, the run is marked failed, and an alarm fires. The next sync tries the whole manifest again.
-- **The app's task role gains:** read on the upload bucket, write on the assets bucket, and `cloudfront:CreateInvalidation` on its own distribution.
+- **The app's task role gains:** read on the upload bucket, and read and write on the assets bucket. Nothing is cached by CloudFront, so it needs no invalidation permission.
 
 ### 4. Images
 
@@ -113,14 +112,14 @@ It uploads to the upload bucket, in the environment's own account:
   - The file type is checked from the file's own bytes, not its name.
   - **SVG is refused,** because it can carry script.
   - The app sets `Content-Type` itself. Nothing the uploader sends is trusted.
-- **Serving:** the app copies an accepted image to a private assets bucket as `content-assets/<sha256>.<ext>`. CloudFront serves it at `/content-assets/*` through origin access control, with a long cache. It's behind the same allow-list and sign-in as every page.
-  - These responses don't come from the app, so the behaviour has its own response headers policy: `X-Content-Type-Options: nosniff`, `Content-Security-Policy: default-src 'none'; sandbox`, `frame-ancestors 'none'`, `Cross-Origin-Resource-Policy: same-origin` and a `Referrer-Policy`.
-  - The extension comes from the type found in the file's bytes, never from its name.
-  - The file name is the content hash, so a changed image gets a new address and nothing stale is served.
-- **Rewriting links:** when the page is synced, the relative path in the markdown is rewritten to `/content-assets/<sha256>.<ext>`. `src/lib/markdown.ts` still sanitises everything on render, and only allows image addresses under `/content-assets/`.
+- **Serving (changed for DX-395):** the app copies an accepted image to a private assets bucket under the image's own path, `images/<section>/...`, and serves it itself at `/content-assets/<section>/...`, after the same sign-in check as every page. CloudFront does not forward to the bucket: it can't check the `HUB_SESSION` cookie, so a route straight to the bucket would be open to anyone on the IP allow-list. The bucket is reached only by the app's task role.
+  - The image route sets its own headers: `X-Content-Type-Options: nosniff`, `Content-Security-Policy: default-src 'none'; sandbox; frame-ancestors 'none'`, `Cross-Origin-Resource-Policy: same-origin` and `Cache-Control: private`, so no shared cache keeps it.
+  - The `Content-Type` comes from the extension, which the sync has checked against the file's first bytes. Nothing in the bucket's own metadata is trusted.
+  - An image's address is its path, so a changed image replaces the old one at the same address. Browsers keep it for at most five minutes.
+- **Rewriting links:** when the page is synced, the relative path in the markdown is rewritten to `/content-assets/<section>/...`. A relative link that isn't to an image in the manifest fails the sync. Links to other sites and links starting with `/` are left alone, so migrated pages keep working. `src/lib/markdown.ts` still sanitises everything on render.
 - **An image that doesn't exist** in the manifest fails the check and the sync.
-- **Metadata:** photos can carry personal data, such as a location. The Hub re-encodes each image, which also drops anything that isn't image data, or refuses images with location metadata (open question 2).
-- **Migrated pages:** they link to images under `MIGRATION_ASSET_BASE_PATH`. The image rule in `src/lib/markdown.ts` must keep those working until they move to `/content-assets/`.
+- **Metadata:** photos can carry personal data, such as a location. DX-395 doesn't strip it, because this is an internal site with little traffic; stripping it is in `docs/backlog.md`.
+- **Migrated pages:** they link to images under `MIGRATION_ASSET_BASE_PATH`. `src/lib/markdown.ts` is not narrowed to `/content-assets/`, so those keep working until they move.
 
 ## The workflows in the content repository
 
@@ -197,7 +196,7 @@ These come from the security review on 2026-12-17. Each part's "Done when" check
 - **Modes and limits belong to the Hub,** not the uploader. Production accepts `apply` only, and the removal limit always applies there.
 - **Production only moves forward.** The workflow uploads only from the tip of `main`, and the Hub refuses a run that isn't newer than the last one applied.
 - **Sync work is bounded.** At most one job is queued for each environment. Runs have file and byte limits, and images are streamed. Interrupted runs are marked failed on startup. If this proves too heavy for the web tasks, run the job as a one-off ECS task started by the endpoint instead (open question 1).
-- **Assets have their own headers,** set by a CloudFront response headers policy.
+- **Assets have their own headers,** set by the app's image route.
 - **Images:** the type comes from the bytes, SVG is refused, and metadata is removed or location data refused.
 - **KMS:**
   - only the Lambda's role can `kms:Sign`, and the key policy has no wildcard principals;
@@ -299,16 +298,16 @@ The work is split into three parts. 16a and 16b are what the team asked for. 16c
 
 **Where:** almost all of it is in the private `gds-hub-infra`, through its reviewed plan and apply workflows. It is private, it's applied by an administrator, and it already holds the roles and secrets. This repository has only the parts of its existing `cdn` and `edge` modules that the deploy pipeline already applies.
 
-| `gds-hub-infra`                                                                                                                                                                | This repository                                                                                                                           |
-| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------- |
-| Upload role (put-only) and its OIDC trust, for each environment                                                                                                                | Regional WAF (`modules/edge`): allow the sync header on `POST /internal/content-sync` only; block every other `/internal/*` request       |
-| Upload and assets buckets: encryption, versioning, public access blocked, TLS only, lifecycle rules, bucket policies (CloudFront's origin access control on the assets bucket) | CloudFront (`modules/cdn`): block `/internal/*`; the `/content-assets/*` route to the assets bucket, with its own response headers policy |
-| KMS signing key; only the Lambda's role can sign                                                                                                                               | Reads the sync header value and the assets bucket's address from `gds-hub-infra`, by name, at apply time                                  |
-| The Lambda (a placeholder until 16c), its S3 trigger (off until 16c), dead-letter queue, log group and alarms                                                                  |                                                                                                                                           |
-| The Lambda's role; the app task role's new permissions (read the upload bucket, write the assets bucket, invalidate CloudFront)                                                |                                                                                                                                           |
-| The sync header secret, with its generated value; the deploy role may read that one secret, for the WAF rule                                                                   |                                                                                                                                           |
-| The assets bucket's address, published to SSM like the role ARNs                                                                                                               |                                                                                                                                           |
-| CloudTrail alert on any other `kms:Sign` caller                                                                                                                                |                                                                                                                                           |
+| `gds-hub-infra`                                                                                                                                                                                            | This repository                                                                                                                     |
+| ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| Upload role (put-only) and its OIDC trust, for each environment                                                                                                                                            | Regional WAF (`modules/edge`): allow the sync header on `POST /internal/content-sync` only; block every other `/internal/*` request |
+| Upload and assets buckets: encryption, versioning, public access blocked, TLS only, lifecycle rules, bucket policies (the assets bucket has no policy for CloudFront: only the app's task role reaches it) | CloudFront (`modules/cdn`): block `/internal/*`                                                                                     |
+| KMS signing key; only the Lambda's role can sign                                                                                                                                                           | Reads the sync header value from `gds-hub-infra`, by name, at apply time                                                            |
+| The Lambda (a placeholder until 16c), its S3 trigger (off until 16c), dead-letter queue, log group and alarms                                                                                              |                                                                                                                                     |
+| The Lambda's role; the app task role's new permissions (read the upload bucket, read and write the assets bucket)                                                                                          |                                                                                                                                     |
+| The sync header secret, with its generated value; the deploy role may read that one secret, for the WAF rule                                                                                               |                                                                                                                                     |
+| The buckets' names, published to SSM like the role ARNs                                                                                                                                                    |                                                                                                                                     |
+| CloudTrail alert on any other `kms:Sign` caller                                                                                                                                                            |                                                                                                                                     |
 
 **Rules:** nothing in this repository names a bucket, role or key, or holds a value. Every new output is `sensitive = true`.
 
@@ -319,7 +318,7 @@ The work is split into three parts. 16a and 16b are what the team asked for. 16c
 - Both repositories' plans for development show only the new resources and the WAF and CloudFront changes, and a platform engineer has reviewed the role, bucket and key policies.
 - From a test workflow run, the upload role can put a new object but can't read, list, delete or overwrite one, and can't be assumed from another branch or environment.
 - `/internal/*` through CloudFront is refused. On the Express URL, the sync header works only on `POST /internal/content-sync`, and CloudFront's origin value doesn't open `/internal/*`.
-- An image put in the assets bucket by hand is served at `/content-assets/*` with the response headers policy, and the bucket refuses direct access.
+- An image put in the assets bucket by hand is served at `/content-assets/*` by the app to someone signed in, is refused when signed out, and the bucket refuses direct access.
 - Only the Lambda's role can sign with the KMS key.
 
 **Before the session:** this repository's session changes `modules/cdn`, `modules/edge` and the development stack, and lists what `gds-hub-infra` must add, in the Phase 16 handover. `gds-hub-infra` is changed in its own repository.
@@ -337,8 +336,7 @@ The work is split into three parts. 16a and 16b are what the team asked for. 16c
   - an advisory lock, at most one queued job, a sequence number for each environment, and recovery of interrupted runs;
   - the `apply` and `reset` modes, allowed per environment;
   - the strict manifest schema, the limits for each run, the fixed token algorithm, and logging without secrets;
-- **Images on the Hub:** check again, copy to the assets bucket, rewrite links, and only allow `/content-assets/` images in `src/lib/markdown.ts`.
-- **CloudFront invalidation** of changed paths.
+- **Images on the Hub:** check the bytes, copy to the assets bucket, rewrite links, and serve them at `/content-assets/*` to people who are signed in.
 - **The Lambda's code** (`src/lambda/content-sync/`): checks the manifest, signs with KMS, POSTs, and leaves failures to S3 retries and the dead-letter queue.
 - **Tests:**
   - unit tests for the validator, planner, token check and link rewriting;
@@ -358,7 +356,7 @@ Running costs are under about $5 a month for both accounts.
 - **KMS:** about $1 a month for each key.
 - **Secrets Manager:** about $0.40 a month for each secret.
 - **S3:** pennies.
-- **CloudFront:** image traffic at its normal rates.
+- **CloudFront:** image requests are passed to the app, at its normal rates, and not cached.
 
 The app does the work in the tasks it already runs. Putting the Lambda inside the VPC would add a NAT gateway or endpoints in each account, about $70 a month or more, which is why it runs outside.
 

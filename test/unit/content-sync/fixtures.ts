@@ -2,6 +2,7 @@ import { createHash, generateKeyPairSync, randomBytes, sign, type KeyObject } fr
 import {
   ObjectStoreError,
   objectKey,
+  type ContentAssetStore,
   type ContentObjectStore,
   type StoredObject,
 } from "../../../src/content-sync/object-store.js";
@@ -68,6 +69,43 @@ export function pageText(
 ): string {
   const lines = Object.entries(fields).map(([name, value]) => `${name}: ${JSON.stringify(value)}`);
   return `---\n${lines.join("\n")}\n---\n${body}`;
+}
+
+/** What a PNG, JPEG, GIF or WebP file starts with, then some invented bytes to tell files apart. */
+export function imageBytes(type: "png" | "jpg" | "gif" | "webp", detail = "a"): Buffer {
+  const start = {
+    png: [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a],
+    jpg: [0xff, 0xd8, 0xff, 0xe0],
+    gif: [0x47, 0x49, 0x46, 0x38, 0x39, 0x61],
+    webp: [0x52, 0x49, 0x46, 0x46, 0, 0, 0, 0, 0x57, 0x45, 0x42, 0x50],
+  }[type];
+  return Buffer.concat([Buffer.from(start), Buffer.from(detail)]);
+}
+
+/** An assets bucket in memory. */
+export class MemoryAssets implements ContentAssetStore {
+  readonly objects = new Map<string, { body: Buffer; contentType: string }>();
+  /** How many writes there have been, including those that replaced an image. */
+  writes = 0;
+
+  put(key: string, body: Buffer, contentType: string): Promise<void> {
+    this.objects.set(key, { body, contentType });
+    this.writes += 1;
+    return Promise.resolve();
+  }
+
+  get(key: string, maxBytes: number): Promise<StoredObject> {
+    const stored = this.objects.get(key);
+    if (stored === undefined) {
+      return Promise.reject(new ObjectStoreError("not_found", `${key} does not exist`));
+    }
+    if (stored.body.length > maxBytes) {
+      return Promise.reject(
+        new ObjectStoreError("too_large", `${key} is larger than ${maxBytes} bytes`),
+      );
+    }
+    return Promise.resolve({ body: stored.body, lastModified: undefined });
+  }
 }
 
 /** An upload bucket in memory. */

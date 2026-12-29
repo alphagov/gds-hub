@@ -453,6 +453,7 @@ describe("content sync settings", () => {
     ...validEnv,
     CONTENT_SYNC_ENVIRONMENT: "development",
     CONTENT_SYNC_BUCKET: "example-upload-bucket",
+    CONTENT_SYNC_ASSETS_BUCKET: "example-assets-bucket",
     CONTENT_SYNC_PUBLIC_KEY: syncPublicKey,
     CONTENT_SYNC_KEY_ID: "example-key-id",
     CONTENT_SYNC_ISSUER: "example-issuer",
@@ -467,11 +468,19 @@ describe("content sync settings", () => {
     expect(loadConfig(syncEnv).contentSync).toEqual({
       environment: "development",
       bucket: "example-upload-bucket",
+      assetsBucket: "example-assets-bucket",
       publicKey: syncPublicKey,
       keyId: "example-key-id",
       issuer: "example-issuer",
       audience: "example-audience",
     });
+  });
+
+  it("refuses to start without the assets bucket, where the images are kept", () => {
+    const error = captureError(() => loadConfig({ ...syncEnv, CONTENT_SYNC_ASSETS_BUCKET: "" }));
+    expect((error as ConfigError).issues).toEqual([
+      "CONTENT_SYNC_ASSETS_BUCKET: needed when any CONTENT_SYNC_ setting is given",
+    ]);
   });
 
   it("refuses to start with only some of them", () => {

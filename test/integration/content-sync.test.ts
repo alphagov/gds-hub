@@ -19,7 +19,9 @@ import {
 } from "../../src/services/content-sync/content-sync-service.js";
 import {
   commitSha,
+  imageBytes,
   manifestKey,
+  MemoryAssets,
   MemoryStore,
   pageText,
   sha256,
@@ -35,6 +37,7 @@ let testDatabase: TestDatabase | undefined;
 let db: Database;
 let repos: Repositories;
 let store: MemoryStore;
+let assets: MemoryAssets;
 let development: ContentSyncService;
 let production: ContentSyncService;
 /** S3's upload time for the next manifest. Each is a second after the last. */
@@ -42,10 +45,17 @@ let uploadedAt = Date.UTC(2026, 11, 1);
 
 interface SyncFile {
   readonly path: string;
+  readonly text: string | Buffer;
+  /** A page, unless it says otherwise. */
+  readonly kind?: "page" | "image";
+}
+
+/** A page file, whose text is always a string. */
+interface PageFile extends SyncFile {
   readonly text: string;
 }
 
-function policy(slug: string, fields: Record<string, unknown> = {}, body?: string): SyncFile {
+function policy(slug: string, fields: Record<string, unknown> = {}, body?: string): PageFile {
   return {
     path: `policies/${slug}.md`,
     text: pageText({ title: `Title of ${slug}`, type: "policy", ...fields }, body),
@@ -68,7 +78,7 @@ function upload(files: readonly SyncFile[], options: SyncOptions = {}): SyncToke
   const entries = files.map((file) => ({
     path: file.path,
     ...store.putFile(file.text),
-    kind: "page",
+    kind: file.kind ?? "page",
   }));
   const text =
     options.manifestText ??
@@ -154,7 +164,14 @@ beforeAll(async () => {
   db = created.db;
   repos = createRepositories(created.db);
   store = new MemoryStore();
-  const common = { repositories: repos, store, logger: silentLogger, pollIntervalMs: 3_600_000 };
+  assets = new MemoryAssets();
+  const common = {
+    repositories: repos,
+    store,
+    assets,
+    logger: silentLogger,
+    pollIntervalMs: 3_600_000,
+  };
   development = createContentSyncService({
     ...common,
     settings: { environment: "development", allowedModes: ["apply", "reset"] },
@@ -274,6 +291,7 @@ describe("a run that fails part way through writing", () => {
     const failing = createContentSyncService({
       repositories: failingRedirectCreates(repos),
       store,
+      assets,
       logger: silentLogger,
       pollIntervalMs: 3_600_000,
       settings: { environment: "development", allowedModes: ["apply"] },
@@ -440,5 +458,83 @@ describe("a run interrupted by the app stopping", () => {
     const run = await repos.contentSync.getRun(stuck.id);
     expect(run).toMatchObject({ status: "failed" });
     expect(run?.errorSummary).toMatch(/^interrupted:/);
+  });
+});
+
+describe("a sync with images", () => {
+  const chartPath = "images/policies/chart.png";
+  const chartLink = "![A chart of leave taken.](../images/policies/chart.png)";
+
+  function chart(bytes: Buffer = imageBytes("png")): SyncFile {
+    return { path: chartPath, text: bytes, kind: "image" };
+  }
+
+  it("copies an image to the assets bucket and points the page's link at it", async () => {
+    const { run } = await sync([policy("leave-chart", {}, `See ${chartLink}\n`), chart()], {
+      mode: "reset",
+    });
+
+    expect(run?.status).toBe("succeeded");
+    expect(assets.objects.get(chartPath)).toEqual({
+      body: imageBytes("png"),
+      contentType: "image/png",
+    });
+    const body = (await pageBySlug("leave-chart"))?.bodyMarkdown ?? "";
+    expect(body).toContain("![A chart of leave taken.](/content-assets/policies/chart.png)");
+    expect(body).not.toContain("../images");
+  });
+
+  it("copies nothing again when the image hasn't changed", async () => {
+    const writes = assets.writes;
+    const { run } = await sync([policy("leave-chart", {}, `See ${chartLink}\n`), chart()]);
+
+    expect(run).toMatchObject({ status: "succeeded", pagesUnchanged: 1 });
+    expect(assets.writes).toBe(writes);
+  });
+
+  it("replaces an image whose file has changed", async () => {
+    const { run } = await sync([
+      policy("leave-chart", {}, `See ${chartLink}\n`),
+      chart(imageBytes("png", "b")),
+    ]);
+
+    expect(run?.status).toBe("succeeded");
+    expect(assets.objects.get(chartPath)?.body).toEqual(imageBytes("png", "b"));
+  });
+
+  it("copies every image again in a reset", async () => {
+    const writes = assets.writes;
+    await sync([policy("leave-chart", {}, `See ${chartLink}\n`), chart(imageBytes("png", "b"))], {
+      mode: "reset",
+    });
+
+    expect(assets.writes).toBe(writes + 1);
+  });
+
+  it("refuses a run, and copies nothing, when a page links to an image that isn't in it", async () => {
+    const writes = assets.writes;
+    const { run } = await sync([
+      policy("leave-chart", {}, `See ${chartLink}\n`),
+      policy("missing-image", {}, "![Not there.](../images/policies/missing.png)\n"),
+      chart(imageBytes("png", "c")),
+    ]);
+
+    expect(run?.status).toBe("failed");
+    expect(run?.errorSummary).toContain("policies/missing-image.md: image 1");
+    expect(assets.writes).toBe(writes);
+    expect(await pageBySlug("missing-image")).toBeUndefined();
+  });
+
+  it("refuses a file that isn't the type its extension says", async () => {
+    const writes = assets.writes;
+    const { run } = await sync([
+      policy("leave-chart", {}, `See ${chartLink}\n`),
+      chart(Buffer.from("<script>alert(1)</script>")),
+    ]);
+
+    expect(run?.status).toBe("failed");
+    expect(run?.errorSummary).toContain("the file is not the type its extension says");
+    expect(assets.writes).toBe(writes);
+    expect(assets.objects.get(chartPath)?.body).toEqual(imageBytes("png", "b"));
   });
 });

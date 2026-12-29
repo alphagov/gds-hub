@@ -21,6 +21,7 @@ const LOCAL_HOSTS: ReadonlySet<string> = new Set(["localhost", "127.0.0.1"]);
 const CONTENT_SYNC_SETTINGS = [
   "CONTENT_SYNC_ENVIRONMENT",
   "CONTENT_SYNC_BUCKET",
+  "CONTENT_SYNC_ASSETS_BUCKET",
   "CONTENT_SYNC_PUBLIC_KEY",
   "CONTENT_SYNC_KEY_ID",
   "CONTENT_SYNC_ISSUER",
@@ -57,6 +58,10 @@ const configSchema = z.object({
   HUB_URL: z.url().optional(),
   CONTENT_SYNC_ENVIRONMENT: z.enum(CONTENT_SYNC_ENVIRONMENTS).optional(),
   CONTENT_SYNC_BUCKET: z
+    .string()
+    .regex(/^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$/, "must be an S3 bucket name")
+    .optional(),
+  CONTENT_SYNC_ASSETS_BUCKET: z
     .string()
     .regex(/^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$/, "must be an S3 bucket name")
     .optional(),
@@ -138,6 +143,8 @@ export interface ContentSyncConfig {
   readonly environment: ContentSyncEnvironment;
   /** The upload bucket the content repository's workflow writes to. */
   readonly bucket: string;
+  /** The private bucket the images are copied to, and the app serves them from. */
+  readonly assetsBucket: string;
   /** The KMS signing key's public key, as PEM. */
   readonly publicKey: string;
   readonly keyId: string;
@@ -243,6 +250,7 @@ function contentSyncConfig(data: ParsedEnv): ContentSyncConfig | undefined {
   return {
     environment: data.CONTENT_SYNC_ENVIRONMENT ?? "production",
     bucket: data.CONTENT_SYNC_BUCKET ?? "",
+    assetsBucket: data.CONTENT_SYNC_ASSETS_BUCKET ?? "",
     publicKey: data.CONTENT_SYNC_PUBLIC_KEY ?? "",
     keyId: data.CONTENT_SYNC_KEY_ID ?? "",
     issuer: data.CONTENT_SYNC_ISSUER ?? "",

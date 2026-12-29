@@ -1,6 +1,6 @@
 import { createApp } from "./app.js";
 import { ConfigError, loadConfig, type Config } from "./config.js";
-import { createS3ObjectStore } from "./content-sync/s3-object-store.js";
+import { createS3AssetStore, createS3ObjectStore } from "./content-sync/s3-object-store.js";
 import { createSyncTokenVerifier } from "./content-sync/sync-token.js";
 import type { EditorIdentityProvider } from "./editing/editor-identity.js";
 import { createJwtIdentity } from "./editing/jwt-identity.js";
@@ -14,6 +14,7 @@ import { connectRepositories, withDatabaseAuth } from "./repositories/index.js";
 import { createMemberAdminService } from "./services/admin/member-admin-service.js";
 import { createAuditService } from "./services/audit/audit-service.js";
 import { createCatalogueService } from "./services/catalogue/catalogue-service.js";
+import { createContentAssetService } from "./services/content-sync/content-asset-service.js";
 import { createContentSyncService } from "./services/content-sync/content-sync-service.js";
 import { createEditService } from "./services/editing/edit-service.js";
 import { createContentService } from "./services/content/content-service.js";
@@ -141,15 +142,22 @@ if (config.editMode === "test") {
   );
 }
 
-// The content sync is off unless every CONTENT_SYNC_ setting is given.
-const contentSync =
+// The content sync is off unless every CONTENT_SYNC_ setting is given. The
+// images it copies to the assets bucket are served by the app from there.
+const assetStore =
   config.contentSync === undefined
+    ? undefined
+    : createS3AssetStore(config.contentSync.assetsBucket);
+const contentAssets = assetStore === undefined ? undefined : createContentAssetService(assetStore);
+const contentSync =
+  config.contentSync === undefined || assetStore === undefined
     ? undefined
     : {
         verifier: createSyncTokenVerifier(config.contentSync),
         service: createContentSyncService({
           repositories: database.repositories,
           store: createS3ObjectStore(config.contentSync.bucket),
+          assets: assetStore,
           logger,
           settings: {
             environment: config.contentSync.environment,
@@ -170,6 +178,7 @@ const server = createApp({
   history: audit,
   ...(editing === undefined ? {} : { editing }),
   ...(contentSync === undefined ? {} : { contentSync }),
+  ...(contentAssets === undefined ? {} : { contentAssets }),
 }).listen(config.port, (err?: Error) => {
   if (err) {
     logger.error("failed to start server", { err });
