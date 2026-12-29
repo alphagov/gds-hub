@@ -33,7 +33,7 @@
     "hooks:install": "git config core.hooksPath .githooks"
   },
   "dependencies": {
-    "@aws-sdk/client-s3": "^3.1184.0",
+    "@aws-sdk/client-s3": "^3.1197.0",
     "@aws-sdk/rds-signer": "^3.1197.0",
     "cheerio": "^1.2.0",
     "compression": "^1.8.2",
