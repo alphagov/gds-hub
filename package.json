@@ -17,6 +17,7 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:e2e": "playwright test",
+    "all-checks": "npm run lint && npm run typecheck && npm test && npm run test:e2e",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "node --env-file-if-exists=.env --import tsx src/db/scripts/migrate.ts",
     "db:seed": "node --env-file-if-exists=.env --import tsx src/db/scripts/seed.ts",
