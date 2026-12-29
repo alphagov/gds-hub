@@ -33,6 +33,15 @@ export interface ContentObjectStore {
   get(key: string, maxBytes: number): Promise<StoredObject>;
 }
 
+/**
+ * The private assets bucket: the images the app serves. The sync writes them,
+ * and the app reads them to give to people who are signed in.
+ */
+export interface ContentAssetStore extends ContentObjectStore {
+  /** Writes an object, replacing any at the key. Throws ObjectStoreError "failed" if it can't. */
+  put(key: string, body: Buffer, contentType: string): Promise<void>;
+}
+
 /** The key of a file's object, from its SHA-256. */
 export function objectKey(sha256: string): string {
   return `objects/${sha256}`;

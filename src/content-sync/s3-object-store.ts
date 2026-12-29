@@ -1,5 +1,9 @@
-import { GetObjectCommand, S3Client } from "@aws-sdk/client-s3";
-import { ObjectStoreError, type ContentObjectStore } from "./object-store.js";
+import { GetObjectCommand, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
+import {
+  ObjectStoreError,
+  type ContentAssetStore,
+  type ContentObjectStore,
+} from "./object-store.js";
 
 /** Stops the body stream, rather than leave a download open. */
 function discard(body: unknown): void {
@@ -60,4 +64,31 @@ export function s3ObjectStore(client: S3Client, bucket: string): ContentObjectSt
 /** The upload bucket, with a client configured from the environment. */
 export function createS3ObjectStore(bucket: string): ContentObjectStore {
   return s3ObjectStore(new S3Client({}), bucket);
+}
+
+/**
+ * The assets bucket through the AWS SDK: reads as for the upload bucket, and writes images.
+ *
+ * The write is the sync's copy of an image that has passed its checks, from the
+ * upload bucket (keyed by hash) to its readable path. The content repository's
+ * pipeline never writes here, so nothing unchecked can be served.
+ */
+export function s3AssetStore(client: S3Client, bucket: string): ContentAssetStore {
+  return {
+    ...s3ObjectStore(client, bucket),
+    async put(key, body, contentType) {
+      try {
+        await client.send(
+          new PutObjectCommand({ Bucket: bucket, Key: key, Body: body, ContentType: contentType }),
+        );
+      } catch (error) {
+        throw new ObjectStoreError("failed", `could not write ${key}`, { cause: error });
+      }
+    },
+  };
+}
+
+/** The assets bucket, with a client configured from the environment. */
+export function createS3AssetStore(bucket: string): ContentAssetStore {
+  return s3AssetStore(new S3Client({}), bucket);
 }

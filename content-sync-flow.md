@@ -18,7 +18,7 @@ sequenceDiagram
     participant WAF as Regional WAF (Express URL)
     participant App as Hub app /internal/content-sync
     participant DB as Hub database (development)
-    participant Assets as Assets bucket and CloudFront
+    participant Assets as Assets bucket
     actor Reader as Reader on development
 
     Author->>Repo: Open or update a pull request (.md files and images)
@@ -45,10 +45,10 @@ sequenceDiagram
     App-->>Lambda: 202 Accepted, no-store (job recorded in content_sync_runs)
     App->>S3: Read the manifest and only the changed objects, check each SHA-256 (capped files and bytes)
     App->>App: Validate pages and images, plan adds, changes, moves and removals
-    App->>Assets: Stream accepted images to content-assets/HASH.EXT, without metadata
+    App->>Assets: Copy accepted images to images/SECTION/NAME.EXT, after checking their bytes
     App->>DB: One transaction through repos.pages and redirects, an audit_log row per real change
-    App->>Assets: Invalidate the changed paths in CloudFront
-    Reader->>Assets: Open the page and its images on development (images served with nosniff and a sandbox CSP)
+    Reader->>App: Open the page and its images on development (signed in; images served by the app with nosniff and a sandbox CSP)
+    App->>Assets: Read the image
 ```
 
 ## Production: a merge to main
@@ -121,7 +121,7 @@ flowchart LR
         DWAF["Regional WAF<br/>sync header on the sync path only"]
         DAPP["Hub app<br/>/internal/content-sync"]
         DAS[("Assets bucket<br/>private")]
-        DCF["CloudFront<br/>blocks /internal/*<br/>serves /content-assets/* with its own headers"]
+        DCF["CloudFront<br/>blocks /internal/*"]
         DDB[("PostgreSQL<br/>pages, redirects, audit_log")]
     end
 
@@ -132,7 +132,7 @@ flowchart LR
         PWAF["Regional WAF<br/>sync header on the sync path only"]
         PAPP["Hub app<br/>/internal/content-sync"]
         PAS[("Assets bucket<br/>private")]
-        PCF["CloudFront<br/>blocks /internal/*<br/>serves /content-assets/* with its own headers"]
+        PCF["CloudFront<br/>blocks /internal/*"]
         PDB[("PostgreSQL<br/>pages, redirects, audit_log")]
     end
 
@@ -143,7 +143,7 @@ flowchart LR
     DAPP -- "read changed files" --> DS3
     DAPP -- "one audited transaction" --> DDB
     DAPP -- "copy images" --> DAS
-    DCF -- "origin access control" --> DAS
+    DAPP -- "serves /content-assets/* to signed-in readers" --> DAS
 
     PROD -- "OIDC" --> PSTS
     PROD -- "upload" --> PS3
@@ -152,7 +152,7 @@ flowchart LR
     PAPP -- "read changed files" --> PS3
     PAPP -- "one audited transaction" --> PDB
     PAPP -- "copy images" --> PAS
-    PCF -- "origin access control" --> PAS
+    PAPP -- "serves /content-assets/* to signed-in readers" --> PAS
 ```
 
 GitHub only ever reaches STS and the upload bucket, with credentials that last for one run and can only put new objects. It never reaches the Lambda, the app or the database. A development run can't get production credentials: the production role trusts only `content-production` on `main`, in another account. The Lambda's sync header opens only `POST /internal/content-sync`, and CloudFront's own origin value never opens `/internal/*`.

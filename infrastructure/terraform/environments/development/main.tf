@@ -25,10 +25,10 @@ locals {
   edit_jwt_audience = trimprefix(var.hub_url, "https://")
 
   # The content sync (Phase 16). Its resources, its sync header secret and the
-  # content assets bucket are in the infrastructure repository. Set this to true
-  # once that repository has applied them: this stack then opens the sync
-  # endpoint in the regional WAF and serves /content-assets/* through
-  # CloudFront. /internal/* is blocked for everyone else either way.
+  # buckets are in the infrastructure repository. Set this to true once that
+  # repository has applied them: this stack then opens the sync endpoint in the
+  # regional WAF. /internal/* is blocked for everyone else either way. The
+  # images the sync copies are served by the app, not by CloudFront.
   content_sync = false
 
   # How fast the deploy build rolls out a new image (.codebuild/deploy.yml, step 4).
@@ -100,18 +100,12 @@ data "aws_secretsmanager_secret" "session_key" {
   name = "${local.name}-app-session-key"
 }
 
-# The content sync's header value and the content assets bucket's domain, from
-# the infrastructure repository. The deploy and plan roles may read only these.
+# The content sync's header value, from the infrastructure repository. The
+# deploy and plan roles may read only this.
 data "aws_secretsmanager_secret_version" "content_sync_header" {
   count = local.content_sync ? 1 : 0
 
   secret_id = "${local.name}-content-sync-header"
-}
-
-data "aws_ssm_parameter" "content_assets_bucket_domain" {
-  count = local.content_sync ? 1 : 0
-
-  name = "/hub/${local.environment}/content-sync/assets-bucket-domain"
 }
 
 # The values are sensitive, so they stay out of plan output.
@@ -169,9 +163,6 @@ module "cdn" {
   allowed_cidrs       = var.allowed_cidrs
   create_distribution = var.create_service
   origin_domain       = module.service.service_url
-
-  serve_content_assets         = local.content_sync
-  content_assets_bucket_domain = one(data.aws_ssm_parameter.content_assets_bucket_domain[*].value)
 }
 
 module "edge" {

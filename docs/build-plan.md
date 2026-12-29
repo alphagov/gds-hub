@@ -374,7 +374,7 @@ The phase numbers are unchanged, so Phase 8 still follows Phase 6.
   - Each run is recorded in `content_sync_runs`. An unchanged page writes nothing.
 - **Images:**
   - PNG, JPEG, WebP or GIF, checked by their bytes, with alt text and size limits. SVG is refused.
-  - The Hub copies accepted images to a private assets bucket, served by CloudFront at `/content-assets/*` with its own response headers policy (nosniff, a CSP with `sandbox`), and rewrites the markdown's links. It also removes image metadata, or refuses images with location data.
+  - The Hub copies accepted images to a private assets bucket, and rewrites the markdown's links to `/content-assets/<section>/<path>`. The Hub itself serves them there, only to people who are signed in, with nosniff, a CSP with `sandbox` and `private` caching. The bucket is never reached any other way, and CloudFront doesn't forward to it, so an image can't be fetched without signing in. (Changed for DX-395: CloudFront can't check the `HUB_SESSION` cookie, so a CloudFront route to the bucket would have been open to anyone on the IP allow-list.) Image metadata and size limits are left to a later change.
 - **Production only moves forward:** its workflow uploads only from the tip of `main`. Rolling back means reverting and merging.
 - **Detection:** refused tokens, replayed tokens, refused manifests and failed runs are logged and alerted on, never logging tokens, header values or content. Only the Lambda's role can sign with the KMS key.
 - **ADR:** the design is recorded in `docs/gds-hub-adr.md` before any part starts.
@@ -404,19 +404,18 @@ The phase numbers are unchanged, so Phase 8 still follows Phase 6.
   - the Lambda (a placeholder until part c), its trigger, dead-letter queue, log group and alarms;
   - the Lambda's role, and the app task role's new permissions;
   - the sync header secret and its value, readable by the deploy role for the WAF rule;
-  - the assets bucket's address, published to SSM.
+  - the upload and assets buckets' names, published to SSM, for the app's settings.
 - **This repository, in the existing `modules/cdn` and `modules/edge`:**
   - the regional WAF rules;
-  - CloudFront blocking `/internal/*`;
-  - the `/content-assets/*` route with its response headers policy.
+  - CloudFront blocking `/internal/*`.
 
   Values are read from `gds-hub-infra` by name at apply time, and every output is `sensitive = true`.
 
 - **What the two repositories share (names only):**
   - The secret is `<name>-content-sync-header`: a plain string of at least 32 characters, sent as the `x-content-sync` header.
-  - The SSM parameter is `/hub/<environment>/content-sync/assets-bucket-domain`, holding the assets bucket's regional domain name.
-  - The deploy and plan roles may read both.
-  - The assets bucket's policy allows only the distribution in this stack's `cloudfront_distribution_arn` output.
+  - The SSM parameters are `/hub/<environment>/content-sync/upload-bucket-name` and `/hub/<environment>/content-sync/assets-bucket-name`, holding the buckets' names for the app's `CONTENT_SYNC_BUCKET` and `CONTENT_SYNC_ASSETS_BUCKET` settings.
+  - The deploy and plan roles may read the secret and both parameters.
+  - The assets bucket has no public access and no bucket policy for CloudFront. Only the app's task role can read and write it.
   - This stack's `content_sync` switch, in `environments/development/main.tf`, turns the sync on once `gds-hub-infra` has applied.
 
 - **Prerequisite:** production's service Terraform, which doesn't exist yet.
@@ -424,8 +423,7 @@ The phase numbers are unchanged, so Phase 8 still follows Phase 6.
   - Both repositories' plans show only the expected changes, and a platform engineer has reviewed the role, bucket and key policies.
   - The upload role can put a new object but can't read, list, delete or overwrite one, or be assumed from another branch or environment.
   - `/internal/*` is refused through CloudFront. On the Express URL, the sync header works only on `POST /internal/content-sync`, and CloudFront's origin value doesn't open `/internal/*`.
-  - `/content-assets/*` responses carry the response headers policy.
-  - An image in the assets bucket is served at `/content-assets/*` and nowhere else.
+  - An image in the assets bucket is served by the app at `/content-assets/*` to someone signed in, and the bucket refuses direct access.
 
 ### Part c: the Hub app
 
@@ -433,11 +431,10 @@ The phase numbers are unchanged, so Phase 8 still follows Phase 6.
   - the shared core (validator, planner, apply and the `content_sync` system actor);
   - the endpoint, its token check and background job;
   - the `content_sync_runs` and `jti` tables, as an additive migration;
-  - image checks, copying and link rewriting, with `src/lib/markdown.ts` allowing only `/content-assets/` images;
-  - CloudFront invalidation;
+  - image checks, copying, link rewriting and the `/content-assets/*` route that serves them to people who are signed in (DX-395);
   - the Lambda's code (`src/lambda/content-sync/`).
 - **Done when:**
-  - Unit tests cover the validator, planner, token check and link rewriting.
+  - Unit tests cover the validator, planner, token check, link rewriting and the image route (signed out, signed in, and addresses that aren't an image's).
   - Integration tests show:
     - one audit row for each real change, and none for an unchanged file;
     - moves write redirects;
