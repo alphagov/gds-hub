@@ -21,6 +21,7 @@ A short summary of each completed phase. The full handover for each phase (what 
 | P9b   | Read-only long-form pages          | 2026-12-14 | Code written, tests to run on the host   | [progress-phase9b.md](progress-phase9b.md)                                       |
 | P10   | Search                             | 2026-12-14 | Code written, tests to run on the host   | [progress-phase10.md](progress-phase10.md)                                       |
 | P11   | Admin audit log                    | 2026-12-15 | Code complete, part of the phase         | [progress-phase11.md](progress-phase11.md)                                       |
+| P16bc | Content sync (this repository)     | 2026-12-18 | Code written, tests to run on the host   | [progress-phase16.md](progress-phase16.md)                                       |
 
 ## Phase 0: Foundations and tooling (2026-11-04)
 
@@ -196,7 +197,7 @@ The Phase 2 schema needs two inputs from the developer. They don't exist yet. Wh
 - A "Filter by type" drop-down (one choice, default All, listed from the kinds that have results) sits directly under the search box and limits results to one type. With a type chosen and no words, the page lists everything of that type (browse mode). Matched words are also marked in result titles, and each result has a small grey type label. Migration `0008` adds a `kind` column to `search_index` for it.
 - A search repository is the only code that reads `search_index`; a search service maps each type to its page address, and a compile error stops a new searchable type without one. Contracts and suppliers stay out.
 - Migration `0006` recreates `search_index` without the `published` filter and adds the page type, so results link to the right address. This is step one of dropping `pages.status`.
-- **Not run in the sandbox:** Vitest, Playwright, the migration and the p95 benchmark (no Linux native bindings, no database). Lint and typecheck pass. See [progress-phase10.md](progress-phase10.md).
+- **Not run in the sandbox:** Vitest, Playwright, the migration and the p95 benchmark (no Linux native bindings, no database); the developer runs them on the host. Benchmark on the host: p95 58.2 ms, median 42.7 ms over 160 searches of 3,000 pages (limit 200 ms). Lint and typecheck pass. See [progress-phase10.md](progress-phase10.md).
 
 ## Phase 11: Admin audit log (2026-12-15)
 
@@ -205,3 +206,14 @@ The Phase 2 schema needs two inputs from the developer. They don't exist yet. Wh
 - The pages use the existing `/admin` role check and `no-store`, so there is no new access code. Viewers and editors get 403.
 - There is no migration and no new dependency. The repository gained `find(id)` and an `offset`.
 - Stacked on `rbac` (#64) and `editor-sign-in` (#63). Lint, typecheck, Vitest and Playwright pass. The staleness setting and history on read pages are still to do. See [progress-phase11.md](progress-phase11.md).
+
+## Phase 16, parts b and c: content sync (2026-12-18)
+
+- The regional WAF allows only `POST /internal/content-sync` with the sync header, and blocks every other `/internal` path. CloudFront blocks `/internal/*` and has a `/content-assets/*` behaviour, off until `content_sync` is on. All new AWS resources are in `gds-hub-infra`.
+- `POST /internal/content-sync` checks an ES256 KMS-signed token with `node:crypto` and queues a run (202). It is mounted only when every `CONTENT_SYNC_*` setting is given.
+- The endpoint is rate limited for each client address with `express-rate-limit` (new dependency, added 2026-12-21), and answers 429 over the limit.
+- The service checks the manifest against the signed hash and records the token ID with the run, so a retry after a failed S3 read still works. It applies each run in the background, in one audited transaction, as `system:content_sync`.
+- The planner creates, updates, moves and removes only content-repository pages, with a removal limit. A reset puts back pages changed in the database, production never accepts a reset, and redirects can't loop.
+- Migration `0010` adds `content_sync_runs` and `content_sync_seen_jtis`.
+- Not built: images, CloudFront invalidation and the Lambda's code (missing packages).
+- **Not run in the sandbox:** Vitest, Playwright, the migration and Terraform. The new unit tests pass through a `node:test` shim. Lint and typecheck pass. See [progress-phase16.md](progress-phase16.md).

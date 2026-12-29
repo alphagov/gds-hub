@@ -29,7 +29,7 @@ The payload holds the typed text, the kind of record, its id, the actor and the 
 
 ## Long-form pages
 
-Policies, guidance, service guides and other long-form pages (the `pages` table) aren't edited in the Hub. Their markdown will live in a separate content repository, where changes are made and reviewed as pull requests. A later phase syncs those files into the database, and the Hub stores the markdown and renders it through `src/lib/markdown.ts`.
+Policies, guidance, service guides and other long-form pages (the `pages` table) aren't edited in the Hub. Their markdown will live in a separate content repository, where changes are made and reviewed as pull requests. Phase 16 (see `docs/build-plan.md`) syncs those files and their images into the database: the content repository uploads to S3, a Lambda calls `POST /internal/content-sync` on the Hub, and the Hub writes the changes as `system:content_sync`. The Hub stores the markdown and renders it through `src/lib/markdown.ts`.
 
 - `/edit/pages` and every address under it give page not found, with no redirect. There is no page in the edit index and no preview for pages.
 - Every page in the database is shown, with no draft or published state: what is there is what readers see (`src/repositories/content-read-repository.ts`).

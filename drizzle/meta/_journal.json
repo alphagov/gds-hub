@@ -71,6 +71,13 @@
       "when": 1798030201726,
       "tag": "0009_database_roles",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1798542398467,
+      "tag": "0010_content_sync",
+      "breakpoints": true
     }
   ]
 }

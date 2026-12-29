@@ -27,6 +27,11 @@ export const SYSTEM_ACTORS = {
   unauthenticated_test_mode: "system:unauthenticated_test_mode",
   /** `npm run grant-admin`, which makes the first admin. */
   grant_admin: "system:grant_admin",
+  /**
+   * The content sync, which writes pages from the content repository. The
+   * person behind each change is in the content repository's history.
+   */
+  content_sync: "system:content_sync",
 } as const;
 
 export type SystemActorName = keyof typeof SYSTEM_ACTORS;
