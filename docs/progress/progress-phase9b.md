@@ -1,11 +1,11 @@
 # Phase 9b: Read-only long-form pages
 
 **Date:** 2026-12-14
-**Status:** code written, checks to finish on the host. In the sandbox `npm run lint` (ESLint and Prettier) and `npm run typecheck` pass. `npm test` and `npm run test:e2e` could not run (see Blockers), so no test has been run against these changes. Run the steps below on the host before committing.
+**Status:** code complete. Lint, typecheck, `npm test` and `npm run test:e2e` all pass in the sandbox (checked 2026-12-31).
 
 ## Done when
 
-The Phase 9b **Done when** list in `docs/build-plan.md` is met in code, and unproven until the tests run:
+The Phase 9b **Done when** list in `docs/build-plan.md` is met, and the tests pass:
 
 - `/edit/pages` and everything under it fall through to page not found: the `pages` entry is gone from `EDIT_ENTITIES`, and the routes only know the keys in it. `edit-routes.test.ts` checks GET and POST for each address, and that `writes` stays empty.
 - The edit index, the preview service and the presenters cover tools, instances, vendors and services only.
@@ -39,7 +39,7 @@ The Phase 9b **Done when** list in `docs/build-plan.md` is met in code, and unpr
 - **Versions: the audit log is the history.** A page is one row holding its latest content, so read pages and search can only show the latest version. Earlier versions are in `audit_log` (full row before and after, changed fields, actor, time, change summary), and the full history is in the content repository. This needed no schema change. `content-read.test.ts` checks that only the latest content is shown after two updates, and that the audit entries hold each earlier version. The sync must pass a change summary on every page write.
 - **Test mode pages.** Pages created through test mode editing in a local database can now only change through the loader or the seed.
 
-## Steps to run on the host
+## Steps to check the phase
 
 ```sh
 docker compose up -d db
@@ -51,9 +51,7 @@ npm run check:no-aws-identifiers
 
 ## Blockers and missing packages
 
-No packages need adding. The sandbox's `node_modules` only holds the macOS native bindings, so Vitest fails to start (`Cannot find native binding`, from `rolldown`) and Playwright could not be run. The Linux bindings (`@rolldown/binding-linux-arm64-gnu`, `@esbuild/linux-arm64-gnu` or the matching names for the architecture) were not installed when the sandbox was created. `npm run check:no-migration-data` fails for the same reason (`tsx` needs the Linux `esbuild` binary). `DATABASE_URL` was also unset, so the database tests could not have run. Recreating the sandbox, so its Linux `node_modules` is installed, should fix both.
-
-The security scan and pre-commit review were not run, because the checks were not green. Run them once `npm test` and `npm run test:e2e` pass.
+No packages need adding.
 
 ## Follow-ups
 

@@ -142,7 +142,7 @@ docker compose exec db dropdb -U gdshub gdshub_migration
 
 ## Running it in AWS
 
-Run the same scripts as a one-off ECS task from the app's image, reading the inputs from S3 and writing to RDS. Rehearse on staging first, then do the same on production.
+Run the same scripts as a one-off ECS task from the app's image, reading the inputs from S3 and writing to RDS. Rehearse in development first, then do the same on production. The task definition and its role aren't set up yet (see `docs/backlog.md`).
 
 ### 1. Put the inputs in S3
 
@@ -165,7 +165,7 @@ The task role needs:
 
 It needs nothing else in S3. The region comes from `AWS_REGION`, and the credentials from the task role. Never pass AWS keys to the task.
 
-`DATABASE_URL` comes from Secrets Manager, as it does for the app. It must make the connection to RDS use TLS and check the certificate. How the app and the task connect to RDS over TLS is still to be set up (see the backlog), so don't run the migration against RDS until it is.
+Give the task the database settings the app gets: the `DATABASE_*` parts, with the password from Secrets Manager. The scripts read them through the app's config, which builds the address with `sslmode=verify-full`, and the image carries the RDS certificate bundle, so the connection uses TLS and checks the certificate. `--database-host` must then name the host in `DATABASE_HOST`.
 
 ### 3. Run it
 
@@ -207,7 +207,7 @@ To agree the list:
 ## Cut-over checklist
 
 1. Check the data migration task connects to RDS over TLS, and reads inputs only from the private input bucket. The schema migration must already have run there.
-2. Rehearse every step on staging, and check the Phase 4 pages there.
+2. Rehearse every step in development, and check the Phase 4 pages there.
 3. Agree the manual-review list with content owners.
 4. Freeze the current Hub: no more changes.
 5. Copy its final build and data files to S3.

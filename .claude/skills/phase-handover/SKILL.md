@@ -5,7 +5,7 @@ description: Pick up or hand over a build phase of the Hub rewrite. Use when sta
 
 # Phase handover
 
-Each phase is one session. The handover file is the only memory that survives between sessions, so write it for the next session and for the developer, who runs the steps on the host.
+Each phase is one session. The handover file is the only memory that survives between sessions, so write it for the next session and for the developer. The sandbox runs lint, typecheck, `npm test`, `npm run test:e2e`, `db:generate` and the `check:` scripts, so run them yourself. The developer only runs what the sandbox can't: Terraform, AWS, Docker image builds and anything that needs the real migration inputs.
 
 Rules for what a phase may touch, and the finishing order, are in `CLAUDE.md` (Working agreement and Sandbox). The per-phase prompt, scope and **Done when** list are in `docs/build-plan.md`.
 
@@ -22,11 +22,11 @@ Done when: the developer has approved a plan that names each relevant follow-up,
 Start only when `npm run lint && npm run typecheck && npm test && npm run test:e2e` are green in this session. A check that can't run in the sandbox is recorded, not skipped silently.
 
 1. Write `docs/progress/progress-phase<N>.md`. Match the shape of the previous handover:
-   - title, **Date** (today, absolute) and **Status** (say which checks ran in the sandbox and which the developer must run on the host)
+   - title, **Date** (today, absolute) and **Status** (say which checks ran in the sandbox, and anything the developer must run outside it)
    - What was built
    - Key files
    - Decisions, with the reason for each
-   - Steps to run on the host (commands in a `sh` block)
+   - Steps for the developer: only what the sandbox can't run, such as Terraform or AWS (commands in a `sh` block), or "None"
    - Blockers and missing packages (say "No packages are missing" when none are)
    - Follow-ups, each tagged with the phase it belongs to; anything out of scope also goes in `docs/backlog.md`
 

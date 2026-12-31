@@ -1,6 +1,9 @@
 # Plan: sync long-form pages through S3, a Lambda and a Hub API endpoint
 
-Status: plan only, nothing implemented. Rewritten 2026-12-16 for option 7 in `options.md`, which replaces the earlier ECS task design. The earlier example repository was dropped. The diagrams are in `content-sync-flow.md`.
+Status: agreed, and partly built. Rewritten 2026-12-16 for option 7 in `options.md`, which replaces the earlier ECS task design. The earlier example repository was dropped. The diagrams are in `content-sync-flow.md`.
+
+- **Built in this repository:** this repository's part of 16b (the regional WAF and CloudFront rules) and the Hub's part of 16c: the endpoint, token check, planner, background runs, images and the `/content-assets/*` route. The service module can pass the `CONTENT_SYNC_*` settings to ECS, but development has them switched off (`content_sync = false`) until the rest exists. See `docs/progress/progress-phase16.md`.
+- **Not built yet:** the content repository (16a, pending, to be delivered in future), the AWS resources in `gds-hub-infra` (16b) and the Lambda's code (16c, waiting for `@aws-sdk/client-kms`).
 
 ## Context
 
@@ -35,7 +38,7 @@ Long-form pages (the `pages` table: `policy`, `service_guide`, `guidance`, `gene
 ## Findings that shape the design
 
 - **The app has no internal address.**
-  - The Express load balancer is public. The regional WAF (`modules/edge`) blocks any request without CloudFront's secret `X-Origin-Verify` header, and CloudFront's WAF applies the IP allow-list. The edge function applies Google sign-in.
+  - The Express load balancer is public. The regional WAF (`modules/edge`) blocks any request without CloudFront's secret `X-Origin-Verify` header, and CloudFront's WAF applies the IP allow-list. The app applies Google sign-in.
   - The app's tasks run in the public subnets, and the VPC has **no NAT gateway**. The private subnets only hold RDS and have no route out.
   - A Lambda inside the VPC therefore can't reach the app, S3 or KMS without a NAT gateway or VPC endpoints, which cost money in each account. There is no service discovery to reach the tasks directly.
 - **The app can already reach S3:** the tasks' security group allows HTTPS out, and they have public IPs.
@@ -43,7 +46,7 @@ Long-form pages (the `pages` table: `policy`, `service_guide`, `guidance`, `gene
 - **What the audit code accepts** (`src/repositories/repository.ts`, `src/services/audit/actor.ts`, `src/presenters/last-edited.ts`):
   - It accepts a person's email address or a `SYSTEM_ACTORS` name.
   - A system actor's changes show as "Last edited on DATE".
-- **No new dependencies are needed** for the app side: `js-yaml`, `zod`, `marked`, `sanitize-html` and `@aws-sdk/client-s3` are already there. The Lambda's KMS signing needs `@aws-sdk/client-kms`, which is not a dependency yet: the developer adds it.
+- **One new dependency on the app side,** `express-rate-limit`, for the endpoint's rate limit. `js-yaml`, `zod`, `marked`, `sanitize-html` and `@aws-sdk/client-s3` were already there. The Lambda's KMS signing needs `@aws-sdk/client-kms`, which is not a dependency yet: the developer adds it.
 
 ## The design
 
@@ -85,7 +88,7 @@ It uploads to the upload bucket, in the environment's own account:
   - It checks the signature, `iss`, `aud`, `exp` and `jti`. The `jti` must not have been seen before, which needs a small table.
   - The algorithm and key ID are fixed. `none` and any shared-secret (HS) algorithm are refused.
   - Anything else gets 401. The check doesn't depend on the load balancer being unreachable, as `CLAUDE.md` requires.
-  - The route is not under `/edit/*` and doesn't use the Lambda@Edge token.
+  - The route is not under `/edit/*` and doesn't use the sign-in session.
 - **Accepts the job and returns 202,** then works in the background, so a large sync isn't limited by the load balancer's idle timeout.
   - It records the job in a new `content_sync_runs` table: commit, manifest, status, counts and errors. This is a schema change, made additively.
   - One sync runs at a time, enforced with a database advisory lock. A new job replaces one still waiting for the same environment, so at most one is queued.
@@ -197,7 +200,7 @@ These come from the security review on 2026-12-17. Each part's "Done when" check
 - **Production only moves forward.** The workflow uploads only from the tip of `main`, and the Hub refuses a run that isn't newer than the last one applied.
 - **Sync work is bounded.** At most one job is queued for each environment. Runs have file and byte limits, and images are streamed. Interrupted runs are marked failed on startup. If this proves too heavy for the web tasks, run the job as a one-off ECS task started by the endpoint instead (open question 1).
 - **Assets have their own headers,** set by the app's image route.
-- **Images:** the type comes from the bytes, SVG is refused, and metadata is removed or location data refused.
+- **Images:** the type comes from the bytes and SVG is refused. Metadata isn't removed yet (see `docs/backlog.md`).
 - **KMS:**
   - only the Lambda's role can `kms:Sign`, and the key policy has no wildcard principals;
   - CloudTrail alerts on any other caller;
@@ -210,7 +213,7 @@ These come from the security review on 2026-12-17. Each part's "Done when" check
 - **Responses:** `/internal/*` is `Cache-Control: no-store`.
 - **Repository settings:** the fork settings that must stay off are enforced by an organisation policy or ruleset.
 - **To check before 16b:** whether IAM can enforce `If-None-Match` on `PutObject`. If it can't, the bucket keeps versions, and the Hub's SHA-256 check still refuses a changed object.
-- **ADR:** record this design in `docs/gds-hub-adr.md`: context, the options in `options.md`, the decision and its consequences. It covers the Lambda outside the VPC, the KMS-signed token, the sync's own origin credential, and the new components outside ADR-FD004.
+- **ADR:** the design is recorded in `docs/gds-hub-adr.md` (Content sync): the Lambda outside the VPC, the KMS-signed token, the sync's own origin credential, and the new components outside ADR-FD004.
 
 ## Keeping the audit trail
 
@@ -218,7 +221,7 @@ Every write goes through `repos.pages.create`, `update` and `remove`, and `repos
 
 - **Who:** add `content_sync: "system:content_sync"` to `SYSTEM_ACTORS`. Read pages show "Last edited on DATE". The GitHub person behind the change isn't a verified Hub identity, so it doesn't go in `actor_subject`.
 - **Why and where from:**
-  - `change_summary`: "Content repository: #<PR> at <short SHA>: <first line>", trimmed and stripped of control characters. A weekly reset is labelled "Weekly reset to main at <short SHA>".
+  - `change_summary`: "Content repository: #<PR> at <short SHA>: <first line>", trimmed and stripped of control characters. A weekly reset is labelled "Content repository: reset to <short SHA>".
   - `request_id`: the `content_sync_runs` ID, which links back to the commit and the workflow run.
   - On development, the PR number, commit and message come from whatever was uploaded, so `content_sync_runs` records them as given by the uploader. On production, they come from the workflow on `main`.
 - **The person:** changes are recorded as `system:content_sync`, so the person behind each one is in GitHub's history. Keep the content repository's pull requests and GitHub's audit log for at least as long as `audit_log`.
@@ -368,14 +371,14 @@ The app does the work in the tasks it already runs. Putting the Lambda inside th
 - Showing the GitHub person who merged a change ("Last edited by NAME").
 - Moving the app behind an internal load balancer. That would let the Lambda run inside the VPC, but it is a change to the whole service.
 
-## Open questions for the developer
+## Decided
 
-1. **Where the sync job runs.** In the web app's background, with the limits in "Security controls"? Or as a one-off ECS task started by the endpoint, which keeps sync work away from readers at the cost of about a minute's start-up?
-2. **Images.** Are the allowed types, the 5 MB limit, refusing SVG and the folder layout right? Re-encode images on the Hub (a new image library to add), or only refuse those with location metadata?
-3. **The weekly reset.** Which day and time, and should it also clear the upload bucket's unused objects?
-4. **Removed files.** Should the page be deleted, and is a redirect required when the page moved?
-5. **First sync.** Export today's pages into the content repository first?
-6. **Phase 16c:** keep the Hub app's work as its own phase, or fold it into 16b?
+1. **Where the sync job runs:** in the web app's background, with the limits in "Security controls".
+2. **Images:** PNG, JPEG, WebP and GIF, checked by their bytes, with SVG refused, in `images/<section>/`. Nothing is re-encoded, so no image library is added. Metadata, size and pixel limits are in `docs/backlog.md`.
+3. **The weekly reset:** its day and time are set in `sync-development.yml` (Phase 16a). Clearing the upload bucket's unused objects is left to its lifecycle rule.
+4. **Removed files:** the page is removed, but only if the last successful run applied it, and within the removal limit. A moved page keeps its old address as a redirect.
+5. **First sync:** today's pages are exported into the content repository first, by the developer, so the first sync removes nothing by accident.
+6. **Phase 16c:** kept as its own phase.
 
 ## Housekeeping
 

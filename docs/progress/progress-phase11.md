@@ -35,7 +35,7 @@ The branch is stacked on `rbac` (#64, sign-in to read the Hub), which is stacked
 - **Admins see every type of record,** including contracts, suppliers and users (with emails). This is admin-only, as agreed with the developer.
 - The presenter is tested through the rendered pages in `admin-routes.test.ts`, rather than in a separate presenter test.
 
-## Steps to run on the host
+## Steps to check the phase
 
 ```sh
 npm run lint && npm run typecheck && npm test && npm run test:e2e
