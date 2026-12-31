@@ -1,6 +1,6 @@
 # Content sync: from pull request to the Hub
 
-How a page in the private `gds-hub-content` repository reaches the Hub, as designed in `content-repo-plan.md` (option 7 in `options.md`): the content repository uploads to S3, a Lambda calls an endpoint on the Hub app, and the app writes to the database. Placeholders only. Nothing here is built yet.
+How a page in the private `gds-hub-content` repository reaches the Hub, as designed in `content-repo-plan.md` (option 7 in `options.md`): the content repository uploads to S3, a Lambda calls an endpoint on the Hub app, and the app writes to the database. Placeholders only. The Hub's side, from the token check onwards, is built in this repository and switched off in development. The content repository, the Lambda and the AWS resources in `gds-hub-infra` aren't built yet.
 
 ## Development: a pull request
 

@@ -266,7 +266,7 @@ DATABASE_URL=$FIXTURES_DB fixtures npm run migrate:verify --; echo "exit code: $
 
 ### 5.2 A record an editor has changed is never overwritten
 
-The audit log is how the loader knows a person changed a record. This stands in for an edit made in the browser, which Phase 8 adds:
+The audit log is how the loader knows a person changed a record. This stands in for an edit made in the browser:
 
 ```sh
 sql "UPDATE tools SET name = 'Quillstack (edited)' WHERE key = 'quillstack'"
@@ -384,7 +384,7 @@ Then uncomment any `.env` settings you commented out in part 2.
 
 ## 9. What to look at in the code
 
-The handover is in [progress-phase5.md](progress/progress-phase5.md#part-b-loader-redirects-and-verify). For a review, these parts matter most:
+[migration.md](migration.md) has every option and step. For a review, these parts matter most:
 
 | Area                         | Files                                                                                            | What to check                                                                                                                                         |
 | ---------------------------- | ------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------- |

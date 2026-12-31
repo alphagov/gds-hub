@@ -1,14 +1,14 @@
 # Phase 10: Search
 
 **Date:** 2026-12-14
-**Status:** code written, checks to run on the host. In the sandbox `npm run lint` (ESLint and Prettier) and `npm run typecheck` pass. `npm test`, `npm run test:e2e`, the new migration and the p95 benchmark could not run (see Blockers), so the developer runs them on the host. The p95 benchmark has been run there: **p95 58.2 ms** (limit 200 ms).
+**Status:** code complete. Lint, typecheck, `npm test` and `npm run test:e2e` all pass in the sandbox (checked 2026-12-31). `npm test` includes the migrations and the p95 benchmark: **p95 58.2 ms** (limit 200 ms) when first measured.
 
 ## Done when
 
-- A title match ranks above a body match: written (`test/integration/search.test.ts`), not yet run.
-- p95 query time is under 200 ms: benchmark written (`test/integration/search-performance.test.ts`, 3,000 seeded pages, 8 queries including a common word and a phrase, none matching more than a quarter of the pages), run on the host on 2026-12-15 and passed. **Measured: p95 58.2 ms, median 42.7 ms, over 160 searches of 3,000 pages** (limit 200 ms). Also check against migrated data on the host.
-- The search page passes axe: pages added to `test/e2e/accessibility.spec.ts` (empty, results, no results, too short), with and without scripts. Not yet run.
-- A query under two characters is not searched and the page says so: unit and e2e tests written, not yet run.
+- A title match ranks above a body match: `test/integration/search.test.ts`, which passes.
+- p95 query time is under 200 ms: benchmark written (`test/integration/search-performance.test.ts`, 3,000 seeded pages, 8 queries including a common word and a phrase, none matching more than a quarter of the pages), first run on 2026-12-15 and passed, and part of `npm test`. **Measured: p95 58.2 ms, median 42.7 ms, over 160 searches of 3,000 pages** (limit 200 ms). Also check it against migrated data, on the developer's machine, because the sandbox never has the real inputs.
+- The search page passes axe: pages added to `test/e2e/accessibility.spec.ts` (empty, results, no results, too short), with and without scripts. They pass.
+- A query under two characters is not searched and the page says so: unit and e2e tests, which pass.
 - Search works with JavaScript off: the form is a plain `GET`, and the e2e suite's no-script project covers it.
 
 ## What was built
@@ -29,7 +29,7 @@
 
 ## Key files
 
-- `drizzle/0006_search_page_type.sql`, `drizzle/0007_search_fuzzy.sql`, `drizzle/0008_search_kind.sql`, `drizzle/meta/_journal.json`, `drizzle/meta/0006_snapshot.json` to `0008_snapshot.json` (written by hand: `db:generate` can't run in the sandbox)
+- `drizzle/0006_search_page_type.sql`, `drizzle/0007_search_fuzzy.sql`, `drizzle/0008_search_kind.sql`, `drizzle/meta/_journal.json`, `drizzle/meta/0006_snapshot.json` to `0008_snapshot.json` (written by hand, and since confirmed by `db:generate`)
 - `src/db/schema/search.ts`, `src/repositories/search-repository.ts`
 - `src/services/search/search-service.ts`, `src/presenters/search.ts`, `src/routes/search.ts`, `views/pages/search.njk`
 - `public/javascripts/application.js`, `public/stylesheets/application.css`
@@ -60,7 +60,7 @@
 - **The view lost its `published` filter now** (step one of dropping `pages.status`). The app already ignores the column, so old and new code both work with the new view.
 - **Markdown syntax is not stripped** from page bodies before indexing. Deferred to the content sync (`docs/backlog.md`).
 
-## Steps to run on the host
+## Steps to check the phase
 
 ```sh
 docker compose up -d db
@@ -75,7 +75,7 @@ Ask before `npm run db:reset`. The e2e tests read the synthetic seed, so run `db
 
 ## Blockers
 
-No packages are missing. Not run in the sandbox: Vitest, Playwright and anything that needs the database, because the native bindings are for macOS and `DATABASE_URL` is not set.
+No packages are missing.
 
 ## Follow-ups
 

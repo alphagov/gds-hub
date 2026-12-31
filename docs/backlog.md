@@ -6,19 +6,13 @@ Ideas raised during phases that are out of scope for the phase that found them.
 - Add a readiness check that verifies the database connection, separate from `/health` (Phase 0).
 - Log HTTP server `error` events raised after startup in `src/server.ts`. The `listen` callback only handles startup failures (Phase 0).
 - Add a feedback link to the phase banner once there is somewhere for feedback to go (Phase 1).
-- Set cache headers for static assets, ideally with fingerprinted file names (Phase 1, for Phase 12).
-- Check how the per-request CSP nonce works with CloudFront caching of read pages (Phase 1, for Phase 12).
 - Replace the GOV.UK crown favicons and web manifest (the `headIcons` block) with Hub icons, to match the generic header (Phase 1).
-- Copy `drizzle/` into the runtime Docker image and decide how schema migrations run in ECS (Phase 2, for Phase 13).
 - Record a "primary" business unit for a product, team or service that sits in more than one unit, for its URL and navigation parent (Phase 2, for Phase 4 or 5).
-- Check an "expected `updatedAt`" on update, so an editor can't silently overwrite a change made since they opened the form (Phase 3, for Phase 8).
 - A batch `lastUpdated` for list pages, to avoid one query per row (Phase 3, for Phase 4 or 11).
 - Move the seed onto the repositories, so seed audit entries follow the same actor convention (`actor_name` = `actor_subject`) as everything else (Phase 3).
 - The database import lint rule doesn't catch dynamic `import()`. Add a check if dynamic imports are ever used in `src` (Phase 3).
-- Cache the capability groups for the left-hand contents, which every page loads, once editing can change them (Phase 4).
 - Redirect a placeholder instance's own page to its tool's page, since nothing links to it (Phase 4).
-- Consider a "skip to page content" link past the left-hand contents for keyboard users on desktop, if research shows it's needed (Phase 4).
-- Render instance text fields as markdown once `src/lib/markdown.ts` exists, so links in access instructions are clickable (Phase 4).
+- Consider a "skip to page content" link past the sidebar for keyboard users on desktop, if research shows it's needed (Phase 4).
 - Read pages refuse slugs and keys over 160 characters (the length of `pages.slug`) before querying. Other slug and key columns have no length limit, so Phase 5 should flag any longer ones, or a check constraint should match the limit (Phase 4, for Phase 5).
 - Make the database connection and statement timeouts configurable through `Config` if the defaults (5 and 10 seconds) need tuning per environment (Phase 4, for Phase 13).
 - Set up the one-off ECS task for the live data migration: its task definition and role, and the input bucket (now in the infrastructure repository). The permissions it needs are in `docs/migration.md` (Phase 5b, for Phase 13 or 14).
@@ -28,11 +22,10 @@ Ideas raised during phases that are out of scope for the phase that found them.
 - Decide what happens to the current Hub's redirect pages that go to another site: drop them, or recreate them in CloudFront. They stay as manual review (Phase 5b).
 - Serve the old Hub's images and downloads once hosting them is decided. Content pages already link to them under `MIGRATION_ASSET_BASE_PATH` (Phase 5, for Phase 6).
 - Add an option to `migrate:load` to overwrite records an editor has changed, if a re-run after cut-over is ever needed. For now they are always skipped (Phase 5b).
-- Cache redirect lookups, or the redirect responses at CloudFront, if 404 traffic to old addresses turns out to be heavy (Phase 5b, for Phase 12).
-- Connect to RDS over TLS, checking its certificate (for example `sslmode=verify-full` with the RDS certificate bundle in the image), for the app and the data migration task. The data migration's AWS run waits for this (Phase 5b, for Phase 13).
+- Cache redirect lookups in the app if 404 traffic to old addresses turns out to be heavy. CloudFront only caches static assets (Phase 5b).
 - Move the general parts of the project skills in `.claude/skills` into a shared kit, installed with `sbx skills add`, if other repos need them (Claude skills).
 - Add routes for `/whats-new/:slug` and `/pages/:slug`, and a `/whats-new` listing. Migrated redirects already point at them and still show page not found. They weren't in Phase 6's brief (Phase 6).
-- Render instance text fields as markdown now that `src/lib/markdown.ts` exists (Phase 6, supersedes the Phase 4 entry above).
+- Render instance text fields as markdown with `src/lib/markdown.ts`, so links in access instructions are clickable (Phase 4).
 - Rename `waitingForPhase6` in `src/migration/verify.ts` and its report, now it lists pages with no route rather than waiting for Phase 6 (Phase 6).
 - Style `details` and `summary` in page bodies with the `govuk-details` classes, and keep `open`. They render unstyled for now (Phase 6).
 - Check the heading ids against the old Hub's anchors on the real build (apostrophes, accents), so migrated `#fragment` links land on the right heading (Phase 6).
@@ -42,36 +35,33 @@ Ideas raised during phases that are out of scope for the phase that found them.
 - Let `db:migrate` and `db:seed` start without `PREVIEW_SIGNING_SECRET` when `EDIT_MODE=test`, since they never serve a page (Phase 9).
 - Give the preview's save and continue routes their own, larger body limit. A description close to the form's 512 KiB limit grows once signed, so those two buttons answer 413 (Phase 9).
 - Let an editor change an instance's tool when it has a contract, for example by choosing the contract again. Both the preview and the save refuse this for now, because the form can't change the contract (Phase 9).
-- Show who last changed a record, from the audit log, on its edit page, once editors are verified (Phase 8, for Phase 7).
+- Show who last changed a record, from the audit log, on its edit page. The read pages already do (Phase 8).
 - Make the Express load balancer internal, with a CloudFront VPC origin. The tasks then need private subnets and VPC endpoints (ECR, CloudWatch Logs, Secrets Manager, S3), because there is no NAT. Until then the regional WAF's origin header check is what stops direct use (Phase 13a, for Phase 13).
 - Rotate the CloudFront origin header without 403s: let the regional WAF accept the old and new values while CloudFront rolls out the new one (Phase 13a, for Phase 13).
 - Turn on logging for both web ACLs and CloudFront access logs, and send them to central logging. Redact the `x-origin-verify` header in the regional web ACL's logging configuration, so the origin secret isn't logged (Phase 13a, for Phase 13).
 - Decide on AWS Shield Advanced and the Shield Response Team for CloudFront and the load balancer (Phase 13a, for Phase 13).
 - Add AWS managed rule groups (the common rule set and known bad inputs) to CloudFront's web ACL, in Count mode first (Phase 13a, for Phase 13).
 - Scan the Terraform in CI with tflint and checkov or Trivy. `terraform fmt -check` and `terraform validate` already run in the plan workflow (Phase 13a, for a later phase).
-- Give the `/assets/*` files versioned names and a long `max-age`, so CloudFront can cache them for longer. Today they're sent with `max-age=0`, so CloudFront revalidates them (Phase 13a, for Phase 12).
+- Give the `/assets/*` files versioned names and a long `max-age`, so CloudFront can cache them for longer. Today they're sent with `max-age=0`, so CloudFront revalidates them. Only static assets are cached: every page bypasses the cache so sign-in is checked (Phase 12).
 - Run the plan build without internet access (Phase 14).
 - Look up the Express load balancer by a tag that identifies this service, and drop the edge module's module-level `depends_on`, so `alb_arn` needn't be pinned. Also stop every deploy planning a CloudFront update, which happens because the service's endpoint is unknown at plan time while the service changes (Phase 14).
 - Make `check:no-aws-identifiers` check the staged version of each file, as `check:no-migration-data` does, by sharing its file listing (Phase 14).
 - Add a production environment to the pipeline: a second environment directory here and in the infrastructure repository, GitHub environments and an entry in the workflows' matrices, once the branching and release approach is decided (Phase 14).
 - Choose production's `rollout` values when it is added. Development waits 1 minute after the canary and 1 after the full traffic shift; production may want longer, so the canary's alarm rollback has time to catch a slow failure (Phase 14).
 - Cache the image build's Docker layers in CodeBuild (local or ECR cache), so a deploy that changes only `src` doesn't reinstall dependencies. The cache setting is on the CodeBuild project, in the infrastructure repository (Phase 14).
-- Sign in with Google for read pages too, so the app doesn't rely on the WAF IP allow-list alone.
-- CloudFront caching of read pages: every page now needs sign-in, so a shared cache would serve pages without the check. Only cache read pages if CloudFront can check the `HUB_SESSION` cookie itself (Phase 12).
 - Let two sign-ins run at once (for example in two tabs) by keeping one pending sign-in per state value, instead of one `SIGN_IN` cookie.
 - Keep what an editor typed when a save is refused because their session has ended (for example, sign in again and come back to the form with the values).
 - Consider replacing the hand-written RS256 code in `src/editing/jwt-verifier.ts` and `jwt-signer.ts` with `jose`, now that it is a dependency.
 - Decide what a `viewer` can do beyond reading. For now a viewer can only read, the same as someone who isn't a member (Phase 7).
 - Remove `ALLOW_UNAUTHENTICATED_EDITING` and test mode once every environment uses `EDIT_MODE=jwt`.
 - Let `db:reset` accept a database whose only `system:` audit entries are from test mode or `grant-admin`, so a local database that has been edited can still be reset.
-- Sync long-form pages from the content repository of `.md` files into `pages`: now planned as Phase 16, parts a, b and c, in `docs/build-plan.md` (S3 uploads from the content repository, a Lambda outside the VPC and an endpoint on the Hub). Still to decide with content owners: the front matter mapping, image rules, what happens to a page whose file is removed, and the first sync (Phase 9b, for Phase 16).
 - Index `audit_log (created_at, id)` if `/admin/audit` is slow against migrated data. Check with `EXPLAIN ANALYZE` first (Phase 11).
 - Filter `/admin/audit` by record type, record or person, and link a record's read or edit page to its history (Phase 11).
 - Show a diff, not the full text, for long values such as page bodies in an audit entry (Phase 11).
 - Show linked records by name, not id, in a read page's change history (a tool's vendor, an instance's tool). The audit entry stores only the id, so this needs a lookup of the ids in the history (Phase 11).
 - Show what changed in a long-form page's history (title, summary, body) once the sync writes pages. Leave out or diff long bodies rather than showing them in full (Phase 11).
 - Let admins hide a value from the change history, for example personal data or a credential pasted into a field and then removed. The history shows every earlier value to everyone who can read the page (Phase 11).
-- Drop `pages.status` and the `content_status` enum. Step one is done: migration `0006` recreated `search_index` without `WHERE status = 'published'` (Phase 10). Now release code that no longer mentions the column, then drop it in a later migration. Remove `status` from `pageFields` and the migration's page records at the same time. Also decide the fate of `owner_name`, `owner_contact` and `published_at` once the sync's front matter is agreed (Phase 9b, for Phase 16c).
+- Drop `pages.status` and the `content_status` enum. Step one is done: migration `0006` recreated `search_index` without `WHERE status = 'published'` (Phase 10). Now release code that no longer mentions the column, then drop it in a later migration. Remove `status` from `pageFields` and the migration's page records at the same time. (Phase 9b, for Phase 16c).
 - Strip markdown syntax (link targets, code fences, table pipes) from `pages.body_markdown` before it is indexed, if search results show noise from it, for example with a plain-text column filled by the sync. `ts_headline` already runs only on the page of results shown (Phase 10, for Phase 16c).
 - Content sync: when one run has two renames that reuse each other's names (x to y and w to x), match owned pages by content before slug, so the redirect from w isn't lost (Phase 16c).
 - Typo and middle-of-word matching inside page bodies in search: needs trigram indexes on `pages.body_markdown` and the other long text. Names and titles already have them (Phase 10).

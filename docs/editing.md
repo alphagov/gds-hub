@@ -12,6 +12,7 @@ Editors add, change and delete records at `/edit`, and admins manage who can edi
 - The form sends back when the record was loaded (`updatedAt`). If the record has changed since, the save is refused with a 409 and nothing is written (`RepositoryError("stale")`).
 - Saving a record without changing anything writes nothing and says "You have not made any changes." With JavaScript, `public/javascripts/application.js` shows this without sending the form, when the form still shows the record as saved. Without JavaScript, or when the form is shown again with typed values, the server compares the values with the saved record (`sameAsSaved` in `src/editing/form.ts`) and gives the same message with a 400.
 - A slug can be set when a record is added and can't be changed, because it forms the record's address.
+- Each form has an optional "What you changed" box. What the editor types there is saved as the audit entry's change summary.
 
 ## Test mode
 
@@ -19,7 +20,7 @@ Editors add, change and delete records at `/edit`, and admins manage who can edi
 
 With Docker Compose, the app container only receives the variables named in `docker-compose.yml`. `EDIT_MODE` and `ALLOW_UNAUTHENTICATED_EDITING` are passed through from your shell or `.env`, and are blank (editing off) if you set neither. The image runs with `NODE_ENV=production`, so both are needed. The steps are in the README under "Try editing in the browser".
 
-This does not meet the Identity rule in `CLAUDE.md`, which says every `/edit/*` route must verify the sign-in token. It is a deliberate exception for local use, kept until test mode is removed (see `docs/backlog.md`). Every environment in AWS uses `EDIT_MODE=jwt`.
+Test mode is for local use only, until it is removed (see `docs/backlog.md`). Every environment in AWS uses `EDIT_MODE=jwt`.
 
 ## Preview
 
@@ -29,13 +30,13 @@ The payload holds the typed text, the kind of record, its id, the actor and the 
 
 ## Long-form pages
 
-Policies, guidance, service guides and other long-form pages (the `pages` table) aren't edited in the Hub. Their markdown will live in a separate content repository, where changes are made and reviewed as pull requests. Phase 16 (see `docs/build-plan.md`) syncs those files and their images into the database: the content repository uploads to S3, a Lambda calls `POST /internal/content-sync` on the Hub, and the Hub writes the changes as `system:content_sync`. The Hub stores the markdown and renders it through `src/lib/markdown.ts`.
+Policies, guidance, service guides and other long-form pages (the `pages` table) aren't edited in the Hub. Their markdown will live in a separate content repository, `gds-hub-content` (pending, to be delivered in future), where changes are made and reviewed as pull requests. The content sync (Phase 16, see `docs/build-plan.md` and [content-workflow/](content-workflow/content-repo-plan.md)) brings those files and their images into the database: the content repository uploads to S3, a Lambda calls `POST /internal/content-sync` on the Hub, and the Hub writes the changes as `system:content_sync`. The Hub stores the markdown and renders it through `src/lib/markdown.ts`, and serves the images at `/content-assets/*` to people who are signed in. The Hub's side is built, and is switched off until the content repository and the Lambda exist.
 
 - `/edit/pages` and every address under it give page not found, with no redirect. There is no page in the edit index and no preview for pages.
 - Every page in the database is shown, with no draft or published state: what is there is what readers see (`src/repositories/content-read-repository.ts`).
-- The `pages.status` column still exists, but the app no longer reads or sets it. Only the `search_index` view filters on it (`status = 'published'`), and the column defaults to `published`, so anything written without a status is searchable. Whatever syncs pages must not write `draft`. A later migration recreates the view without the filter and drops the column (two steps, see `CLAUDE.md`).
+- The `pages.status` column still exists, but nothing reads it: migration `0006` took the filter out of the `search_index` view. It defaults to `published`, and the sync writes `published`. A later migration drops the column (two steps, see `CLAUDE.md` and `docs/backlog.md`).
 - A page is one row that always holds its latest content, so the read pages and search show the latest version and nothing else. Earlier versions are not copied anywhere else in the Hub: each update writes an `audit_log` entry in the same transaction, with the whole row before and after, the names of the fields that changed, the actor, the time and an optional change summary. The full history of the content is in the content repository. It is the source for the change history on the read pages (`historyBySlug` in `src/repositories/audit-log-repository.ts`).
-- The sync must pass a change summary on every page write (for example the content repository's commit message, and a link or short SHA), because an entry without one can only say which fields changed. It should use a `system:` actor that names the sync, and only write pages whose content changed, as an update that changes nothing writes no entry.
+- The sync writes as `system:content_sync`, and gives every write a change summary: `Content repository: #<PR> at <short SHA>: <first line of the commit message>`, or `Content repository: reset to <short SHA>` for the weekly reset of development. It only writes pages whose content changed, so an unchanged page adds no entry.
 - Pages are still written by the data migration loader, through `repos.pages`, and by the seed, which inserts them and writes their audit entries itself.
 
 ## Add a kind of record
@@ -140,7 +141,7 @@ The tokens use the issuer `gds-hub-local`, so they can't pass the check in a rea
 
 ### Going live
 
-The app has everything it needs. Sign-in only switches on once its settings exist, so an environment without them stays as it is.
+Sign-in only switches on once its settings exist, so an environment without them stays as it is. The development environment already uses it (see "The development environment", below). These are the steps for each new environment.
 
 What changes for people:
 
@@ -150,7 +151,7 @@ What changes for people:
 - **Sessions:** readers sign in again 8 hours after signing in, editors and admins 3 hours after.
 - **Leavers:** removing someone from `/admin/members` stops them at once, on their next request. If they are only suspended in Google, they can keep editing for up to 3 hours, and reading for up to 8. Remove leavers from `/admin/members` as part of offboarding.
 
-To go live in an environment:
+To switch sign-in on in an environment:
 
 1. **Register the Hub with Google.** Someone who manages GDS's Google Cloud makes an OAuth client of type "Web application", internal to the organisation, with the redirect URI `https://<hub address>/sign-in/callback`. This gives a client ID (not secret) and a client secret.
 2. **Store two secrets in Secrets Manager:** the client secret, and a new RSA private key (2048 bits or more) that signs the session cookie, for example from `openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048`. Never put either in this repository.
@@ -166,11 +167,7 @@ Each environment (development now, pre-prod and prod later) has its own Google c
 - **In this repository's Terraform:** `edit_mode` in `environments/<environment>/main.tf` picks `off`, `test` or `jwt`. With `jwt`, the environment looks the two secrets up and the service module passes them to the app as `SIGN_IN_CLIENT_SECRET` and `EDIT_JWT_PRIVATE_KEY`, with `PREVIEW_SIGNING_SECRET` as before. `SIGN_IN_CLIENT_ID`, `SIGN_IN_ALLOWED_DOMAINS` and `HUB_URL` come from the environment's `terraform.tfvars`, never a public file. `EDIT_JWT_ISSUER` is `gds-hub-<environment>` and `EDIT_JWT_AUDIENCE` is the host in `HUB_URL`. The module refuses to change the service if any of them is missing.
 - **CloudFront** sends every path except `/assets/*` to the app uncached, with cookies and query strings (`modules/cdn`). A cached page would skip the sign-in check (see `docs/backlog.md`).
 
-Agree these with the team first:
-
-- ADR-FD005, because sign-in in the app replaces the planned Lambda@Edge.
-- The Hub's address. The Google redirect URI and `HUB_URL` depend on it, so a custom domain later means updating both.
-- Leavers: removing someone from `/admin/members` stops them at once. A person only suspended in Google can keep editing for up to 3 hours, and reading for up to 8.
+The Google redirect URI and `HUB_URL` depend on the Hub's address, so a custom domain later means updating both.
 
 ### Managing members
 

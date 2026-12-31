@@ -2,11 +2,11 @@
 
 **Date:** 2026-12-09
 
-**Status:** code written, with the checks not yet run. `npm run lint` and `npm run typecheck` pass in the sandbox. `npm test`, `npm run test:e2e`, `npm run check:no-migration-data`, `npm run check:no-aws-identifiers` and `npm run db:generate` could not run in the sandbox, because its `node_modules` has the Mac `esbuild` and `rolldown` binaries and no Postgres is running. The developer must run them on the host (see "Steps to run on the host"). Nothing in the app's behaviour changes: no code reads the roles yet.
+**Status:** code complete. Lint, typecheck, `npm test` and `npm run test:e2e` all pass in the sandbox (checked 2026-12-31). So do `npm run check:no-migration-data`, `npm run check:no-aws-identifiers` and `npm run db:generate` (no schema changes). Nothing in the app's behaviour changes: no code reads the roles yet.
 
 ## Done when (from `docs/build-plan.md`)
 
-Phase 7 is still listed under "Future (not MVP)" and has no **Done when** list. This part was narrowed by the developer to: the roles exist in the database, and nothing more. That is met in code, with the tests written but not run.
+Phase 7 is still listed under "Future (not MVP)" and has no **Done when** list. This part was narrowed by the developer to: the roles exist in the database, and nothing more. That is met, and the tests pass.
 
 ## What was built
 
@@ -34,9 +34,9 @@ Phase 7 is still listed under "Future (not MVP)" and has no **Done when** list. 
 - **`users` keyed on email, not `role_assignments`.** With no identity provider, the email is the only key, and one row per person with one role is enough. An identity provider that needs tenant and object IDs can add them in a later, additive migration.
 - **Case rule in the database.** A check that the email is already lower case, plus a plain unique constraint, rather than a unique index on `lower(email)`. Writers must lower-case the address first (`createActor` already does).
 - **Seed users are for local use and CI only.** `db:seed` still refuses a database that has data, and the deploy never seeds, so the deployed development database gets an empty `users` table. The developer decided how to handle a first admin there later.
-- **Migration files were written by hand.** `npm run db:generate` couldn't run in the sandbox. The SQL, snapshot and journal entry follow the 0004 files' format and must be confirmed on the host.
+- **Migration files were written by hand.** The SQL, snapshot and journal entry follow the 0004 files' format, and `npm run db:generate` has since confirmed them (no schema changes).
 
-## Steps to run on the host
+## Steps to check the phase
 
 ```sh
 docker compose up -d db
@@ -51,7 +51,7 @@ npm run check:no-aws-identifiers
 
 ## Blockers and missing packages
 
-No packages are missing. The sandbox's `node_modules` has Mac binaries only, so Vitest, Playwright, `db:generate` and the `check:*` scripts can't run there. Recreate the sandbox with `.sbx/claude-sandbox.sh --recreate` to get a Linux `node_modules`.
+No packages are missing.
 
 ## Follow-ups
 
@@ -100,11 +100,10 @@ Phase 7b has no **Done when** list in `docs/build-plan.md` other than the one ad
 - **"Last edited by" is optional in `createApp`.** Leave it out and the pages say nothing, so existing route tests didn't need changing. `server.ts` always passes the audit service, and a Playwright test checks the result.
 - **`grant-admin` uses a `system:` actor**, as planned. As with edits in test mode, this makes `db:reset` refuse the database afterwards (logged in the backlog).
 
-### Steps to run on the host
+### Steps to check the phase
 
 ```sh
 docker compose up -d db
-npx playwright install chromium   # Playwright 1.65 needs Chromium build 1255
 npm run db:reset                  # the local data is older than the seed; ask before resetting a database you want to keep
 npm run lint && npm run typecheck && npm test && npm run test:e2e
 npm run check:no-migration-data
@@ -115,7 +114,7 @@ To try sign-in by hand: `npm run dev:token -- avery.admin@example.com "Avery Adm
 
 ### Blockers and missing packages
 
-No packages are missing. Playwright's Chromium build 1255 isn't installed on the host (see Status).
+No packages are missing.
 
 ### Follow-ups
 

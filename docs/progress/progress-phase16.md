@@ -1,14 +1,14 @@
 # Phase 16, parts b and c: content sync
 
 **Date:** 2026-12-18
-**Status:** code written, checks to run on the host. In the sandbox `npm run lint` and `npm run typecheck` pass. Vitest can't start here (no Linux `rolldown` binding), so the new unit tests were run through a `node:test` shim instead: 75 pass, including the route and S3 store tests. The integration test (`test/integration/content-sync.test.ts`), the rest of `npm test`, `npm run test:e2e`, the migration and Terraform could not run (no database, no Terraform), so the developer runs them on the host.
+**Status:** code complete. Lint, typecheck, `npm test` and `npm run test:e2e` all pass in the sandbox (checked 2026-12-31). That includes the unit tests, the integration test (`test/integration/content-sync.test.ts`) and migration `0010`. Terraform isn't installed in the sandbox, so the developer runs it.
 
 ## Done when (part c)
 
-- Unit tests cover the validator, planner and token check: written and run through the shim. Link rewriting: built in DX-395 (see Images).
-- Integration tests: written, not yet run. They cover one audit row for each real change and none for an unchanged file, moves writing redirects, a reset leaving other data alone, a failure writing nothing, a replayed `jti`, an older run, production refusing `reset`, and a manifest that breaks its schema.
+- Unit tests cover the validator, planner and token check: they pass. Link rewriting: built in DX-395 (see Images).
+- Integration tests: they pass. They cover one audit row for each real change and none for an unchanged file, moves writing redirects, a reset leaving other data alone, a failure writing nothing, a replayed `jti`, an older run, production refusing `reset`, and a manifest that breaks its schema.
 - A synthetic manifest applied twice changes nothing the second time: in the integration test.
-- Lint and typecheck green; test and test:e2e to run on the host.
+- Lint, typecheck, test and test:e2e are green.
 - Not built here: CloudFront invalidation (nothing is cached) and the Lambda's code. Images were added by DX-395: see Images below.
 
 ## What was built
@@ -71,7 +71,7 @@ All or none. Partial settings stop the app starting.
 
 The task role needs `s3:GetObject` on the upload bucket and `s3:GetObject` and `s3:PutObject` on the assets bucket (in `gds-hub-infra`).
 
-## Steps to run on the host
+## Steps to check the phase
 
 ```sh
 docker compose up -d db
@@ -90,7 +90,7 @@ With `content_sync = false`, the plan should show only the two `block-internal` 
 
 - `@aws-sdk/client-kms`: needed for the Lambda's code.
 - `@aws-sdk/client-cloudfront`: only if something CloudFront-cached needs invalidating. Images aren't cached, so DX-395 doesn't need it.
-- Vitest and Playwright can't run in the sandbox (no Linux `rolldown` binding), and there's no database or Terraform.
+- Terraform isn't installed in the sandbox, so the developer runs `terraform fmt`, `validate` and `plan`.
 
 ## Follow-ups
 
@@ -136,11 +136,10 @@ With `content_sync = false`, the plan should show only the two `block-internal` 
 - **No Playwright test.** The end-to-end servers have no assets bucket, and a test-only store would be a new code path in the production server. The route's sign-in behaviour is tested over real HTTP in Vitest instead.
 - **Pages that aren't read again.** A page whose file hasn't changed isn't downloaded, so it isn't re-checked if a later manifest drops an image it links to (backlog).
 
-### Steps to run on the host
+### Steps to check the phase
 
 ```sh
 docker compose up -d db
-npm install
 npm run lint && npm run typecheck
 npm test
 npm run db:seed && npm run test:e2e
@@ -153,7 +152,7 @@ With `content_sync = false`, the plan should show the content-assets origin, beh
 
 ### Blockers and missing packages
 
-No packages are missing. `express-rate-limit` is a dependency and is installed in the sandbox now.
+No packages are missing. `express-rate-limit` is a dependency.
 
 ### What `gds-hub-infra` must do
 
@@ -187,7 +186,7 @@ No packages are missing. `express-rate-limit` is a dependency and is installed i
 - **The switch is a code change.** `local.content_sync` stays a local, so turning the sync on is an explicit, reviewed edit.
 - **Plain environment values, not ECS secrets.** None of the seven is a credential: the key is a public key. This also means the execution role needs no new permission.
 
-### Steps to run on the host
+### Steps to check the phase
 
 ```sh
 cd infrastructure/terraform

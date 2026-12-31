@@ -8,7 +8,7 @@ This file drives the build. Claude Code works on **one phase per session**.
 2. Run the phase's **Before the session** commands yourself, outside the sandbox. Claude Code has no access to npm, Docker Hub or GitHub.
 3. Paste the phase's **Prompt**. Claude Code proposes a plan; approve it before any code is written.
 4. Don't move on until every **Done when** item passes.
-5. Claude Code finishes with the project skills in `.claude/skills` (see `CLAUDE.md`, Working agreement): `phase-handover`, `security-scan`, then `pre-commit-review`, and commits locally. You push the branch and open the pull request.
+5. Claude Code finishes with the project skills in `.claude/skills` (see `CLAUDE.md`, Working agreement): `phase-handover`, `security-scan`, then `pre-commit-review`, and writes the commit message. You commit, push the branch and open the pull request.
 6. If a phase grows too big, stop at a green test run, write the handover note and continue in a new session labelled "part b".
 
 ### Session rules (every phase)
@@ -19,11 +19,11 @@ This file drives the build. Claude Code works on **one phase per session**.
 - Write tests first where practical. Name tests after the behaviour they check, never after requirement IDs.
 - Playwright tests cover user-facing behaviour only. Vitest covers functions and modules.
 - If a phase adds a check, a service or a browser, update `.github/workflows/test.yml` in the same phase (what it runs is in the README).
-- Finish in the order set in `CLAUDE.md` (Working agreement): green checks, `phase-handover`, `security-scan`, `pre-commit-review`, local commit.
+- Finish in the order set in `CLAUDE.md` (Working agreement): green checks, `phase-handover`, `security-scan`, `pre-commit-review`, then the commit message.
 
 ## MVP scope at a glance
 
-- **Viewing:** anyone inside the WAF IP allow-list and authorised via Google in Lambda@edge.
+- **Viewing:** anyone inside the WAF IP allow-list who has signed in with Google. The app signs people in itself (see `docs/editing.md`).
 - **Editing:** the app signs people in with Google (OIDC) and sets its own `HUB_SESSION` cookie holding an RS256 JWT with the user's email and name (see `docs/editing.md`). Every `/edit/*` and `/admin/*` route verifies the JWT (signature, expiry, issuer and audience), reads the email and refuses requests with no token, an invalid token or no email (401). The email is recorded in every audit entry, with the name from the token when there is one.
 - **Roles are in the MVP (Phase 7b).** People are listed in `users` with the role `viewer`, `editor` or `admin`, and someone with no row is a viewer. `/edit/*` needs `editor` and `/admin/*` needs `admin`. Admins manage people at `/admin/members`. Saves publish straight away.
 - **Google is the only identity provider in the MVP.** Moving to another provider (Phase 7) comes after the MVP.
@@ -56,29 +56,29 @@ These are for planning only. Never put them in test names, test descriptions or 
 
 ## Phase overview
 
-| Phase | Name                                    | Requirements            | Depends on                              |
-| ----- | --------------------------------------- | ----------------------- | --------------------------------------- |
-| P0    | Foundations and tooling                 | PP6                     | none                                    |
-| P1    | GOV.UK shell and server-side rendering  | R13, R16, PP1, PP4      | P0                                      |
-| P2    | Schema, schema migrations and seed      | R08, R14                | P0                                      |
-| P3    | Repositories and audit service          | R02, R03, C03           | P2                                      |
-| P4    | Read journeys                           | R01, PP1                | P1, P3                                  |
-| P5    | Hub data migration                      | All existing content    | P2, P3, P4                              |
-| P6    | Content pages                           | R04, R05, R09, PP4      | P4, P5                                  |
-| P8    | Web editing                             | R06, R07, R15, C03      | P6                                      |
-| P9    | Preview                                 | R10                     | P8                                      |
-| P9b   | Read-only long-form pages               | R12 (prepares search)   | P9                                      |
-| P10   | Search                                  | R12, PP2                | P6                                      |
-| P11   | Freshness and change history            | R02, R03, PP3           | P8                                      |
-| P12   | Caching and invalidation                | Viewer and editor flows | P8                                      |
-| P13   | Infrastructure as code                  | R14                     | P0 (can run alongside P1–P12)           |
-| P14   | CI/CD pipeline                          | PP6                     | P13                                     |
-| P15   | Monitoring and alerting                 | R11, PP5                | P13, P14                                |
-| P16a  | Content repository and uploads          | R04, R05, R07, R09      | none (manifest format agreed with P16c) |
-| P16b  | Content sync infrastructure             | R14                     | P13, P14                                |
-| P16c  | Content sync in the Hub                 | R02, R07, R12           | P9b, P10, P16a (manifest format)        |
-| P7a/b | Roles and editor access                 | C01, C02                | P8                                      |
-| P7    | Identity provider (**future, not MVP**) | C01, C02                | MVP live                                |
+| Phase | Name                                    | Requirements          | Depends on                              |
+| ----- | --------------------------------------- | --------------------- | --------------------------------------- |
+| P0    | Foundations and tooling                 | PP6                   | none                                    |
+| P1    | GOV.UK shell and server-side rendering  | R13, R16, PP1, PP4    | P0                                      |
+| P2    | Schema, schema migrations and seed      | R08, R14              | P0                                      |
+| P3    | Repositories and audit service          | R02, R03, C03         | P2                                      |
+| P4    | Read journeys                           | R01, PP1              | P1, P3                                  |
+| P5    | Hub data migration                      | All existing content  | P2, P3, P4                              |
+| P6    | Content pages                           | R04, R05, R09, PP4    | P4, P5                                  |
+| P8    | Web editing                             | R06, R07, R15, C03    | P6                                      |
+| P9    | Preview                                 | R10                   | P8                                      |
+| P9b   | Read-only long-form pages               | R12 (prepares search) | P9                                      |
+| P10   | Search                                  | R12, PP2              | P6                                      |
+| P11   | Freshness and change history            | R02, R03, PP3         | P8                                      |
+| P12   | Caching static assets                   | Viewer flows          | P8                                      |
+| P13   | Infrastructure as code                  | R14                   | P0 (can run alongside P1–P12)           |
+| P14   | CI/CD pipeline                          | PP6                   | P13                                     |
+| P15   | Monitoring and alerting                 | R11, PP5              | P13, P14                                |
+| P16a  | Content repository and uploads          | R04, R05, R07, R09    | none (manifest format agreed with P16c) |
+| P16b  | Content sync infrastructure             | R14                   | P13, P14                                |
+| P16c  | Content sync in the Hub                 | R02, R07, R12         | P9b, P10, P16a (manifest format)        |
+| P7a/b | Roles and editor access                 | C01, C02              | P8                                      |
+| P7    | Identity provider (**future, not MVP**) | C01, C02              | MVP live                                |
 
 The phase numbers are unchanged, so Phase 8 still follows Phase 6.
 
@@ -191,7 +191,7 @@ The phase numbers are unchanged, so Phase 8 still follows Phase 6.
 ## Phase 8: Web editing
 
 **Goal:** signed-in editors can create, edit and delete any entity in the browser using accessible GOV.UK forms.
-**Editor identity (MVP):** no identity provider and no roles. Express verifies the Lambda@Edge JWT (signature against the Lambda@Edge public key, `exp`, `iss`, `aud`), reads the email and records it in the audit log. It never just decodes the token. Saves publish straight away.
+**Editor identity (MVP):** no identity provider. Express verifies the sign-in JWT (signature, `exp`, `iss`, `aud`), reads the email and records it in the audit log. It never just decodes the token. Saves publish straight away. Phase 8 was delivered in test mode, and the JWT checks came with Phase 7b and sign-in in the app.
 **Out of scope:** preview, cache invalidation, roles and draft approval.
 
 ### Done when
@@ -256,8 +256,9 @@ The phase numbers are unchanged, so Phase 8 still follows Phase 6.
 - **Query:** `GET /search?q=`, `Cache-Control: no-store`. The query is trimmed, must be at least two characters and is capped in length. No `q` shows the form only. A query that is too short shows the GOV.UK error summary and the inline error "Enter at least 2 characters" (status 400) and is not searched. That server-side check is the only one with JavaScript off. With JavaScript on, a small script on the search form runs the same check on submit, shows the same GOV.UK error summary and inline error, moves focus to the summary and sends no request. The form has no `minlength` attribute, so the browser's own message never shows. The server's check stays for every request regardless, and both use the same trimmed length rule. Postgres `english` stemming only, with no typo matching.
 - **Repository and service:** a search repository (the only code that reads `search_index`) ranks with `websearch_to_tsquery` and `ts_rank_cd` over the A/B/C weights, and pages the results. `ts_headline` runs only on the page of results being shown. The service maps each entity type to its URL, and a test fails if a searchable type has no mapping. Contracts and suppliers stay out of the index.
 - **Migration:** recreate `search_index` without `WHERE status = 'published'` (step one of dropping `pages.status`, see `docs/backlog.md`).
-- **Tests:** unit (query rules, URL mapping, route, escaping), integration (title above body, page bodies found, excluded tables), e2e with JavaScript on (a short query shows the error and sends no request) and off (the same error comes from the server), axe on the form, results, no-results and too-short states, and a seeded benchmark of 3,000 pages, no query matching more than a quarter of them, asserting p95 under 200 ms, with the measured figure recorded in the handover. The developer also checks p95 against migrated data on the host.
+- **Tests:** unit (query rules, URL mapping, route, escaping), integration (title above body, page bodies found, excluded tables), e2e with JavaScript on (a short query shows the error and sends no request) and off (the same error comes from the server), axe on the form, results, no-results and too-short states, and a seeded benchmark of 3,000 pages, no query matching more than a quarter of them, asserting p95 under 200 ms, with the measured figure recorded in the handover. The developer also checks p95 against migrated data on their machine, because the sandbox never has the real inputs.
 - **Deferred:** stripping markdown syntax from indexed text (with the content sync, Phase 16c), and typo tolerance.
+- **Changed while building:** there is no "Search" link in the header. A search box sits on every page instead, with a "Filter by type" drop-down on the results page, and names and titles have typo matching (migrations `0007` and `0008`). See `docs/progress/progress-phase10.md`.
 
 ---
 
@@ -276,18 +277,18 @@ The phase numbers are unchanged, so Phase 8 still follows Phase 6.
 
 ---
 
-## Phase 12: Caching and invalidation
+## Phase 12: Caching static assets
 
-**Goal:** reads are served from the CloudFront cache, and saved changes appear straight away.
-**Out of scope:** creating the CloudFront distribution (Phase 13).
+**Goal:** CloudFront caches static assets (the JavaScript, CSS, fonts, etc.) and nothing else. Every page, including read pages, bypasses the cache and goes to the app, so sign-in is checked on every request. Saved changes appear straight away, so nothing needs invalidating.
+**Out of scope:** caching read pages. CloudFront can't check the `HUB_SESSION` cookie, so a cached page would be served without the sign-in check.
 
 ### Done when
 
-- The header policy tests pass.
-- Path mapping covers every entity type.
-- No `/edit/*` response can be cached.
+- Static assets have versioned names and a long `max-age`, and CloudFront caches them.
+- CloudFront's default behaviour has caching disabled, and only `/assets/*` uses a caching policy.
+- The header policy tests pass: no page response, and no `/edit/*`, `/admin/*`, preview or `/search` response, can be cached by a shared cache.
 
-**Handover:** path-mapping table and the IAM permission `cloudfront:CreateInvalidation`.
+**Handover:** which paths are cached, the cache policies and how asset names are versioned.
 
 ---
 
@@ -310,7 +311,7 @@ The phase numbers are unchanged, so Phase 8 still follows Phase 6.
 ## Phase 13a: Running the app on AWS (development)
 
 **Goal:** the app runs in the development AWS account on ECS Express Mode behind CloudFront, connected to RDS over verified TLS, with the database schema migrated by a one-off task.
-**Out of scope:** the deploy workflow and the Hub data migration run (Part 2), pre-prod and prod, Lambda@Edge, a custom domain, and making the load balancer internal.
+**Out of scope:** the deploy workflow and the Hub data migration run (Part 2), pre-prod and prod, a custom domain, and making the load balancer internal.
 
 ### Done when
 
@@ -454,9 +455,9 @@ The phase numbers are unchanged, so Phase 8 still follows Phase 6.
 ## Phase 7, parts a and b: roles and editor access
 
 - **Part a:** the `user_role` enum and the `users` table, with an audited repository and seed people in each role.
-- **Part b:** `EDIT_MODE=jwt` verifies the Lambda@Edge token on every `/edit/*` and `/admin/*` request and looks the email up in `users`. `requireRole` denies by default: no verified identity is 401, a lower or unknown role is 403. Admins manage members at `/admin/members`, which can't remove or demote the last admin or the admin using it. `npm run grant-admin` makes the first admin, and `npm run dev:token` makes local tokens. Read pages say who last edited them.
+- **Part b:** `EDIT_MODE=jwt` verifies the `HUB_SESSION` token on every request and looks the email up in `users`. `requireRole` denies by default: no verified identity is 401, a lower or unknown role is 403. Admins manage members at `/admin/members`, which can't remove or demote the last admin or the admin using it. `npm run grant-admin` makes the first admin, and `npm run dev:token` makes local tokens. Read pages say who last edited them.
 - **Done when:** the role checks, members pages, `grant-admin` and "last edited by" are covered by unit, integration and Playwright tests (with and without JavaScript, and axe on the members pages), and `docs/editing.md` has the token spec.
-- **Sign-in:** the app signs people in with Google itself (`/sign-in`, `/sign-in/callback`, `/sign-out`), instead of a Lambda@Edge. The `SignInProvider` interface keeps the routes independent of Google.
+- **Sign-in:** the app signs people in with Google itself (`/sign-in`, `/sign-in/callback`, `/sign-out`). The `SignInProvider` interface keeps the routes independent of Google.
 - **Infrastructure:** the development environment uses sign-in (`edit_mode = "jwt"`), with the Google client secret and session key from Secrets Manager. See "Going live" in `docs/editing.md`.
 
 ## Future (not MVP): Phase 7, identity provider
